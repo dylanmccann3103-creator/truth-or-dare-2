@@ -2658,7 +2658,15 @@ function removeClothing(itemKey) {
 function buildCardScreen(state) {
   const turn      = state.currentTurn;
   const performer = state.players[turn.performerId];
-  if (!performer || !turn.card) return;
+  if (!performer) return;
+  if (!turn.card) {
+    document.getElementById('card-type-label').textContent = '⚠️ No card';
+    document.getElementById('card-type-label').style.color = '#f59e0b';
+    document.getElementById('card-text').textContent = 'No valid card found for your current limits and level. Try adjusting your limits in setup, or pick a lower level.';
+    document.getElementById('card-tags-display').innerHTML = '';
+    document.getElementById('card-action-wrap').style.display = 'none';
+    return;
+  }
 
   document.getElementById('card-player-emoji').textContent = performer.emoji;
   document.getElementById('card-player-name').textContent  = performer.name;

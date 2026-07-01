@@ -658,9 +658,14 @@ io.on('connection', (socket) => {
       performer.usedCardIds, { rouletteMode: scMode }
     );
 
-    if (sel.card) performer.usedCardIds.add(sel.card.id);
+    if (!sel.card) {
+      cb && cb({ ok: false, error: 'No valid card found for your level and limits. Try a lower level or adjust your limits in setup.' });
+      return;
+    }
 
-    const served = sel.card ? prepareServedCard(room, room.currentTurn, performer, sel) : null;
+    performer.usedCardIds.add(sel.card.id);
+
+    const served = prepareServedCard(room, room.currentTurn, performer, sel);
 
     room.currentTurn.choice          = choice;
     room.currentTurn.card            = served;
