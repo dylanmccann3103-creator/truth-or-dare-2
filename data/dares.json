@@ -228,8 +228,7 @@
         "en": "Have you ever gone skinny dipping?"
       },
       "tags": [
-        "body",
-        "clothing"
+        "body"
       ],
       "genderRequired": null,
       "orientationMatters": false,
@@ -509,7 +508,6 @@
       },
       "tags": [
         "body",
-        "clothing",
         "intimate"
       ],
       "genderRequired": null,
@@ -3987,7 +3985,6 @@
       },
       "tags": [
         "intimate",
-        "clothing",
         "kissing"
       ],
       "genderRequired": null,
@@ -4026,7 +4023,6 @@
       },
       "tags": [
         "flirty",
-        "clothing",
         "intimate"
       ],
       "genderRequired": null,
