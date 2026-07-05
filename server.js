@@ -497,12 +497,12 @@ io.on('connection', (socket) => {
     cb && cb({ ok: true });
   });
 
-  // Host updates game config (lobby phase only)
+  // Host updates game config (lobby: all settings; in-game: all except levelMode)
   socket.on('set-game-config', ({ code, targetingMode, rouletteMode, economyMode, enabledPowerups, minLevel, maxLevel, levelMode }, cb) => {
     const room = getRoom(code);
     if (!room) return cb && cb({ ok: false, error: 'Room not found' });
     if (room.host !== socket.id) return cb && cb({ ok: false, error: 'Only the host can configure' });
-    if (room.phase !== 'lobby') return cb && cb({ ok: false, error: 'Can only configure in lobby' });
+    if (!['lobby', 'game'].includes(room.phase)) return cb && cb({ ok: false, error: 'Game is over' });
 
     const validTargeting  = ['self', '50-50', 'random'];
     const validRoulette   = ['off', 'plus1', 'block'];
@@ -513,7 +513,7 @@ io.on('connection', (socket) => {
     if (targetingMode && validTargeting.includes(targetingMode))   room.targetingMode = targetingMode;
     if (rouletteMode  && validRoulette.includes(rouletteMode))     room.rouletteMode  = rouletteMode;
     if (economyMode   && validEconomy.includes(economyMode))       room.economyMode   = economyMode;
-    if (levelMode     && validLevelModes.includes(levelMode))      room.levelMode     = levelMode;
+    if (room.phase === 'lobby' && levelMode && validLevelModes.includes(levelMode)) room.levelMode = levelMode;
     if (minLevel !== undefined) {
       const n = parseInt(minLevel, 10);
       if (n >= 1 && n <= 9) room.minLevel = n;
