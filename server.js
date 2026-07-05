@@ -1588,6 +1588,47 @@ app.get('/qr/:code', async (req, res) => {
 
 app.get('/tags', (req, res) => res.json(ALL_TAGS));
 
+// ─── Update check ──────────────────────────────────────────────────────────────
+const CURRENT_VERSION = require('./package.json').version;
+const GITHUB_REPO = 'dylanmccann3103-creator/truth-or-dare-2';
+let _updateCache = null;
+let _updateCacheAt = 0;
+const UPDATE_CACHE_TTL = 60 * 60 * 1000; // 1 hour
+
+async function fetchLatestRelease() {
+  const now = Date.now();
+  if (_updateCache && now - _updateCacheAt < UPDATE_CACHE_TTL) return _updateCache;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
+      headers: { 'User-Agent': 'truth-or-dare-2-server', Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return (_updateCache = null);
+    const data = await res.json();
+    _updateCache = { tag: data.tag_name, url: data.html_url, name: data.name || data.tag_name };
+    _updateCacheAt = now;
+    return _updateCache;
+  } catch { return (_updateCache = null); }
+}
+
+function semverGt(a, b) {
+  // returns true if tag `a` is newer than version string `b`
+  const clean = v => v.replace(/^v/, '').split('.').map(Number);
+  const [av, bv] = [clean(a), clean(b)];
+  for (let i = 0; i < 3; i++) {
+    const d = (av[i] || 0) - (bv[i] || 0);
+    if (d !== 0) return d > 0;
+  }
+  return false;
+}
+
+app.get('/api/update-check', async (req, res) => {
+  const release = await fetchLatestRelease();
+  if (!release) return res.json({ updateAvailable: false, current: CURRENT_VERSION });
+  const updateAvailable = semverGt(release.tag, CURRENT_VERSION);
+  res.json({ updateAvailable, current: CURRENT_VERSION, latest: release.tag, url: release.url, name: release.name });
+});
+
 // ─── Language packs ────────────────────────────────────────────────────────────
 const LANG_DIR = path.join(__dirname, 'data', 'lang');
 app.get('/lang/:lang.json', (req, res) => {
