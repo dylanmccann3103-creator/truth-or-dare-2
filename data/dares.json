@@ -2314,7 +2314,7 @@
       "orientationMatters": false,
       "targetRequired": true,
       "performerGenitals": null,
-      "targetGenitals": null,
+      "targetGenitals": ["vagina","anus"],
       "timerMode": "speed",
       "tiers": [
         {
@@ -2696,7 +2696,7 @@
       "orientationMatters": false,
       "targetRequired": true,
       "performerGenitals": null,
-      "targetGenitals": null
+      "targetGenitals": ["penis"]
     },
     {
       "id": "duel016",
@@ -3017,7 +3017,7 @@
       "orientationMatters": true,
       "targetRequired": true,
       "performerGenitals": null,
-      "targetGenitals": null
+      "targetGenitals": ["vagina"]
     },
     {
       "id": "hh013",
@@ -3038,7 +3038,7 @@
       "orientationMatters": true,
       "targetRequired": true,
       "performerGenitals": null,
-      "targetGenitals": null
+      "targetGenitals": ["vagina"]
     },
     {
       "id": "hh014",
@@ -3662,7 +3662,7 @@
       "orientationMatters": true,
       "targetRequired": true,
       "performerGenitals": null,
-      "targetGenitals": null
+      "targetGenitals": ["penis"]
     },
     {
       "id": "hh042",
@@ -3683,7 +3683,7 @@
       ],
       "orientationMatters": true,
       "targetRequired": true,
-      "performerGenitals": null,
+      "performerGenitals": ["vagina"],
       "targetGenitals": null
     },
     {
@@ -3704,8 +3704,8 @@
       ],
       "orientationMatters": true,
       "targetRequired": true,
-      "performerGenitals": null,
-      "targetGenitals": null
+      "performerGenitals": ["vagina"],
+      "targetGenitals": ["penis"]
     },
     {
       "id": "hh044",
@@ -3748,7 +3748,7 @@
       "orientationMatters": true,
       "targetRequired": true,
       "performerGenitals": null,
-      "targetGenitals": null
+      "targetGenitals": ["penis"]
     },
     {
       "id": "hh046",

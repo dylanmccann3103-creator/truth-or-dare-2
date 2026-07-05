@@ -61,7 +61,7 @@
 
   { "id": "ext_015", "type": "dare", "level": 10, "difficulty": 3,
     "text": { "en": "Perform anal sex with your partner.", "nl": "Heb anale seks met je partner." },
-    "tags": ["explicit", "intimate", "penetration_ass"], "genderRequired": null, "bodyTypeRelevant": false, "bodyTypeRequired": null, "orientationMatters": false, "targetRequired": true, "performerGenitals": null, "targetGenitals": null },
+    "tags": ["explicit", "intimate", "penetration_ass"], "genderRequired": null, "bodyTypeRelevant": false, "bodyTypeRequired": null, "orientationMatters": false, "targetRequired": true, "performerGenitals": null, "targetGenitals": ["anus"] },
 
   { "id": "ext_016", "type": "dare", "level": 9, "difficulty": 2,
     "text": { "en": "Insert anal beads to the second ball, pull them out, and repeat 10 times.", "nl": "Stop de anale kralen tot aan het tweede balletje, trek ze eruit en herhaal dit 10 keer." },
@@ -117,7 +117,7 @@
 
   { "id": "ext_028", "type": "dare", "level": 8, "difficulty": 1,
     "text": { "en": "Give your partner a foot job.", "nl": "Geef je partner een voetjob." },
-    "tags": ["feet", "explicit"], "genderRequired": null, "bodyTypeRelevant": false, "bodyTypeRequired": null, "orientationMatters": false, "targetRequired": true, "performerGenitals": null, "targetGenitals": null },
+    "tags": ["feet", "explicit"], "genderRequired": null, "bodyTypeRelevant": false, "bodyTypeRequired": null, "orientationMatters": false, "targetRequired": true, "performerGenitals": null, "targetGenitals": ["penis"] },
 
   { "id": "ext_029", "type": "dare", "level": 9, "difficulty": 1,
     "text": { "en": "Describe an imaginative threesome scenario — at least 2 minutes, whispered in your partner's ear — and physically demonstrate parts of it with your partner.", "nl": "Beschrijf een fantasie over een trio — minimaal 2 minuten, gefluisterd in het oor van je partner — en demonstreer er fysiek een deel van op je partner." },
