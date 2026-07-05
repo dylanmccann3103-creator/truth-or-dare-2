@@ -92,8 +92,18 @@ function createRoom(hostId, hostMode = 'display') {
     knownGenders: BASE_GENDERS.map(g => ({ ...g })), // base + merged pack genders
     customCards: [],         // cards added by host during lobby
     backgroundActivities: [],          // active background dares (continue-dare)
+    paused: false,
+    lastActivity: Date.now(),
+    inactivityWarned: false,
+    inactivityShutdownAt: null,
   };
   return rooms[code];
+}
+
+function touchRoom(room) {
+  room.lastActivity = Date.now();
+  room.inactivityWarned = false;
+  room.inactivityShutdownAt = null;
 }
 
 function getRoom(code) { return rooms[code]; }
@@ -246,7 +256,7 @@ function advanceTurn(room) {
 
   // After brief spin delay, resolve performer + target
   setTimeout(() => {
-    if (!rooms[room.code] || room.phase !== 'game') return;
+    if (!rooms[room.code] || room.phase !== 'game' || room.paused) return;
     if (room.turnOrder.length === 0) return;
     // Safety: if all players are disconnected, wait — don't spin forever
     const connectedPlayers = room.turnOrder.filter(id => room.players[id] && room.players[id].connected !== false && !room.players[id].occupied);
@@ -332,6 +342,7 @@ function roomPublicState(room) {
   return {
     code: room.code,
     phase: room.phase,
+    paused: room.paused || false,
     hostMode: room.hostMode,
     displayHostId: room.displayHostId,
     players: publicPlayers,
@@ -575,9 +586,11 @@ io.on('connection', (socket) => {
   socket.on('choose-level', ({ code, level }, cb) => {
     const room = getRoom(code);
     if (!room) return cb && cb({ ok: false, error: 'Room not found' });
+    if (room.paused) return cb && cb({ ok: false, error: 'Game is paused' });
     const player = room.players[socket.id];
     if (!player) return cb && cb({ ok: false, error: 'Player not found' });
     if (room.currentTurn?.performerId !== socket.id) return cb && cb({ ok: false, error: 'Not your turn' });
+    touchRoom(room);
     if (room.currentTurn?.phase !== 'choosing') return cb && cb({ ok: false, error: 'Wrong phase' });
 
     const lvl = parseInt(level, 10);
@@ -684,9 +697,11 @@ io.on('connection', (socket) => {
   socket.on('complete-dare', ({ code }, cb) => {
     const room = getRoom(code);
     if (!room) return cb && cb({ ok: false });
+    if (room.paused) return cb && cb({ ok: false, error: 'Game is paused' });
     const performer = room.players[socket.id];
     if (!performer) return cb && cb({ ok: false });
     if (room.currentTurn?.performerId !== socket.id) return cb && cb({ ok: false, error: 'Not your turn' });
+    touchRoom(room);
     if (room.currentTurn?.phase !== 'showing') return cb && cb({ ok: false, error: 'Wrong phase' });
     const card = room.currentTurn?.card;
     if (!card) return cb && cb({ ok: false });
@@ -977,6 +992,47 @@ io.on('connection', (socket) => {
     room.phase = 'ended';
     cb && cb({ ok: true });
     io.to(code).emit('room-state', roomPublicState(room));
+  });
+
+  // Pause / resume — host only
+  socket.on('pause-game', ({ code }, cb) => {
+    const room = getRoom(code);
+    if (!room) return cb && cb({ ok: false });
+    if (room.host !== socket.id && room.displayHostId !== socket.id) return cb && cb({ ok: false, error: 'Host only' });
+    room.paused = true;
+    cb && cb({ ok: true });
+    io.to(code).emit('room-state', roomPublicState(room));
+  });
+
+  socket.on('resume-game', ({ code }, cb) => {
+    const room = getRoom(code);
+    if (!room) return cb && cb({ ok: false });
+    if (room.host !== socket.id && room.displayHostId !== socket.id) return cb && cb({ ok: false, error: 'Host only' });
+    room.paused = false;
+    touchRoom(room);
+    cb && cb({ ok: true });
+    io.to(code).emit('room-state', roomPublicState(room));
+    // If game was mid-spin when paused, nudge the turn forward
+    if (room.phase === 'game' && room.currentTurn?.phase === 'spinning') {
+      advanceTurn(room);
+    }
+  });
+
+  // Activity ping — player confirms they're still there (dismisses inactivity warning)
+  socket.on('activity-ping', ({ code }) => {
+    const room = getRoom(code);
+    if (room) touchRoom(room);
+  });
+
+  // Stop server — host only, graceful shutdown
+  socket.on('stop-server', ({ code }, cb) => {
+    const room = getRoom(code);
+    if (!room) return cb && cb({ ok: false });
+    if (room.host !== socket.id && room.displayHostId !== socket.id) return cb && cb({ ok: false, error: 'Host only' });
+    cb && cb({ ok: true });
+    io.emit('server-stopping');
+    console.log('[server] Host requested shutdown — exiting.');
+    setTimeout(() => process.exit(0), 2000);
   });
 
   // Restart game — keep identity, reset progression
@@ -1636,6 +1692,39 @@ app.get('/lang/:lang.json', (req, res) => {
   if (!fs.existsSync(file)) return res.status(404).json({});
   res.sendFile(file);
 });
+
+// ─── Inactivity watchdog (Railway / cloud only — not local) ──────────────────
+// Enabled when RAILWAY_ENVIRONMENT is set (Railway injects this automatically).
+const INACTIVITY_WARN_MS  = 30 * 60 * 1000; // 30 min → show warning
+const INACTIVITY_CLOSE_MS =  5 * 60 * 1000; // 5 min after warning → close room
+
+if (process.env.RAILWAY_ENVIRONMENT) setInterval(() => {
+  const now = Date.now();
+  for (const [code, room] of Object.entries(rooms)) {
+    if (room.paused) continue; // paused rooms are exempt
+
+    // Already past the shutdown deadline → close room
+    if (room.inactivityShutdownAt && now >= room.inactivityShutdownAt) {
+      console.log(`[watchdog] Room ${code} closed due to inactivity.`);
+      io.to(code).emit('room-closed', { reason: 'inactivity' });
+      io.in(code).socketsLeave(code);
+      delete rooms[code];
+      if (Object.keys(rooms).length === 0) {
+        console.log('[watchdog] No rooms left — shutting down server.');
+        setTimeout(() => process.exit(0), 1000);
+      }
+      continue;
+    }
+
+    // First inactivity threshold crossed → warn
+    if (!room.inactivityWarned && now - room.lastActivity >= INACTIVITY_WARN_MS) {
+      room.inactivityWarned = true;
+      room.inactivityShutdownAt = now + INACTIVITY_CLOSE_MS;
+      io.to(code).emit('inactivity-warning', { closeAt: room.inactivityShutdownAt });
+      console.log(`[watchdog] Room ${code} inactive — warning sent.`);
+    }
+  }
+}, 60 * 1000); // check every minute (Railway only)
 
 // ─── Start ────────────────────────────────────────────────────────────────────
 server.listen(PORT, '0.0.0.0', () => {

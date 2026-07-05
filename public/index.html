@@ -1470,6 +1470,27 @@ input::placeholder { color: #7a6b8a; }
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════
+     Game Paused Overlay
+═══════════════════════════════════════════════════════════════════ -->
+<div id="paused-overlay" style="display:none;position:fixed;inset:0;z-index:600;background:rgba(0,0,0,0.7);backdrop-filter:blur(6px);flex-direction:column;align-items:center;justify-content:center;gap:16px">
+  <div style="font-size:3rem">⏸</div>
+  <h2 style="color:#fff;margin:0">Game Paused</h2>
+  <p class="text-muted" style="text-align:center;margin:0">Host will resume when everyone is ready.</p>
+  <div id="paused-host-resume" style="display:none;margin-top:8px">
+    <button class="btn btn-primary" onclick="togglePause()">▶ Resume Game</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     Inactivity Warning Banner
+═══════════════════════════════════════════════════════════════════ -->
+<div id="inactivity-banner" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:650;background:#1e1030;border-top:1px solid var(--glass-border);padding:14px 16px;text-align:center">
+  <p style="margin:0 0 8px;font-size:0.9rem;color:#f5b461">No activity for 30 min — still playing?</p>
+  <p id="inactivity-countdown" style="margin:0 0 10px;font-size:0.78rem;color:#7a6b8a"></p>
+  <button class="btn btn-primary btn-sm" onclick="pingActivity()">Yes, still here!</button>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
      In-game Settings FAB + Drawer (host only)
 ═══════════════════════════════════════════════════════════════════ -->
 <button id="settings-fab" onclick="openSettingsDrawer()" title="Game Settings">⋯</button>
@@ -1539,6 +1560,16 @@ input::placeholder { color: #7a6b8a; }
     <button class="config-btn" data-pu="sabotage"       onclick="togglePowerup('sabotage')">💀 Sabotage</button>
     <button class="config-btn" data-pu="auto_win_duel"  onclick="togglePowerup('auto_win_duel')">🏆 Auto-Win</button>
   </div>
+
+  <div style="border-top:1px solid var(--glass-border);margin:16px 0"></div>
+
+  <button id="drawer-pause-btn" class="btn btn-secondary btn-sm" style="width:100%;margin-bottom:8px" onclick="togglePause()">⏸ Pause Game</button>
+  <button class="btn btn-danger btn-sm" style="width:100%" id="drawer-stop-btn" onclick="confirmStopServer()">⏹ Stop Server</button>
+  <div id="drawer-stop-confirm" style="display:none;margin-top:8px;text-align:center">
+    <p style="font-size:0.82rem;color:#f87171;margin-bottom:8px">This shuts down the server. Everyone gets disconnected.</p>
+    <button class="btn btn-danger btn-sm" style="width:100%" onclick="stopServer()">Yes, shut down</button>
+    <button class="btn btn-secondary btn-sm" style="width:100%;margin-top:6px" onclick="document.getElementById('drawer-stop-confirm').style.display='none'">Cancel</button>
+  </div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════
@@ -1594,6 +1625,7 @@ input::placeholder { color: #7a6b8a; }
       <button class="btn btn-secondary btn-sm" id="display-continue-btn" onclick="continueDare()">▶ Continue — taking too long</button>
     </div>
     <button class="btn btn-secondary btn-sm" style="margin-bottom:8px" onclick="forceNextTurn()">⏭ Skip Turn (emergency)</button>
+    <button class="btn btn-secondary btn-sm" id="display-pause-btn" style="margin-bottom:8px" onclick="togglePause()">⏸ Pause Game</button>
     <button class="btn btn-danger btn-sm" onclick="endGame()">🏁 End Game</button>
   </div>
   <div class="gap"></div>
@@ -2185,6 +2217,73 @@ function openSettingsDrawer() {
 function closeSettingsDrawer() {
   document.getElementById('settings-drawer-overlay').classList.remove('open');
   document.getElementById('settings-drawer').classList.remove('open');
+  document.getElementById('drawer-stop-confirm').style.display = 'none';
+}
+
+// ─── Pause / Resume ───────────────────────────────────────────────────────────
+function togglePause() {
+  const paused = roomState?.paused;
+  socket.emit(paused ? 'resume-game' : 'pause-game', { code: myRoom });
+}
+
+function applyPausedState(state) {
+  const paused = state.paused && state.phase === 'game';
+  const overlay = document.getElementById('paused-overlay');
+  if (!overlay) return;
+  overlay.style.display = paused ? 'flex' : 'none';
+  const isHost = amHost || state.displayHostId === myId;
+  const resumeBtn = document.getElementById('paused-host-resume');
+  if (resumeBtn) resumeBtn.style.display = (paused && isHost) ? 'block' : 'none';
+  // Update pause button labels
+  const label = paused ? '▶ Resume Game' : '⏸ Pause Game';
+  const pb = document.getElementById('display-pause-btn');
+  if (pb) pb.textContent = label;
+  const db = document.getElementById('drawer-pause-btn');
+  if (db) db.textContent = label;
+}
+
+// ─── Stop Server ──────────────────────────────────────────────────────────────
+function confirmStopServer() {
+  const el = document.getElementById('drawer-stop-confirm');
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+function stopServer() {
+  socket.emit('stop-server', { code: myRoom });
+}
+
+// ─── Inactivity warning ───────────────────────────────────────────────────────
+let inactivityCloseAt = null;
+let inactivityInterval = null;
+
+socket.on('inactivity-warning', ({ closeAt }) => {
+  inactivityCloseAt = closeAt;
+  document.getElementById('inactivity-banner').style.display = 'block';
+  clearInterval(inactivityInterval);
+  inactivityInterval = setInterval(() => {
+    if (!inactivityCloseAt) return;
+    const rem = Math.max(0, Math.round((inactivityCloseAt - Date.now()) / 1000));
+    const el = document.getElementById('inactivity-countdown');
+    if (el) el.textContent = rem > 0 ? `Room closes in ${rem}s if no response.` : 'Closing…';
+    if (rem === 0) clearInterval(inactivityInterval);
+  }, 1000);
+});
+
+socket.on('room-closed', ({ reason }) => {
+  clearInterval(inactivityInterval);
+  document.getElementById('inactivity-banner').style.display = 'none';
+  toast('Room closed: ' + (reason === 'inactivity' ? 'no activity for 35 minutes.' : reason), 'danger');
+});
+
+socket.on('server-stopping', () => {
+  toast('Server is shutting down…', 'danger');
+});
+
+function pingActivity() {
+  socket.emit('activity-ping', { code: myRoom });
+  document.getElementById('inactivity-banner').style.display = 'none';
+  clearInterval(inactivityInterval);
+  inactivityCloseAt = null;
 }
 function updateDrawerUI(state) {
   const fab = document.getElementById('settings-fab');
@@ -2534,6 +2633,7 @@ function renderLobby(state) {
 function handleRoomState(state) {
   roomState = state;
   updateDrawerUI(state);
+  applyPausedState(state);
 
   // Keep the card editor list in sync whenever customCards change
   if (document.getElementById('screen-card-editor')?.classList.contains('active')) {
