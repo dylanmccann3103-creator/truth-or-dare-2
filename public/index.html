@@ -1072,7 +1072,7 @@ input::placeholder { color: #7a6b8a; }
         <div class="pill-select" data-val="gay"    onclick="selectPill('orientation','gay',this)">Gay</div>
         <div class="pill-select" data-val="other"  onclick="selectPill('orientation','other',this)">Other</div>
       </div>
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:11px;" onclick="document.getElementById('setup-all-combos').click()">
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:11px;">
         <div id="setup-flexible-check" style="width:20px;height:20px;border-radius:6px;flex:none;display:flex;align-items:center;justify-content:center;font-size:.9rem;font-weight:700;transition:all .18s ease;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.18);color:#fff;"></div>
         <input type="checkbox" id="setup-all-combos" style="display:none;" onchange="updateFlexibleCheck()"/>
         <span style="font:500 .84rem/1 'Instrument Sans',sans-serif;color:#9b89b4;">I'm flexible — any combination works</span>
@@ -2541,7 +2541,7 @@ function handleRoomState(state) {
   }
 
   if (state.phase === 'lobby') {
-    myPrevClearedLevels = null; // reset so level-up fires fresh next game
+    myPrevAccessibleLevels = null; // reset so level-up fires fresh next game
     myLevelChosen = false;      // reset so first turn of new game shows level picker
     renderLobby(state);
     return;
@@ -2565,7 +2565,7 @@ function handleRoomState(state) {
     const isDisplayHost = state.displayHostId === myId;
     const isActive      = turn.performerId === myId;
     const me = state.players[myId];
-    if (me) { updateHud(me); checkLevelUp(me); }
+    if (me) { updateHud(me); checkLevelUp(me, state); }
 
     // Display host always sees the display screen during game
     if (isDisplayHost) {
@@ -2677,9 +2677,9 @@ function buildSpinScreen(state) {
     bottle.style.transition = 'none';
     bottle.style.transform = `translate(-50%, -50%) rotate(0deg)`;
     bottle.offsetHeight; // force reflow
-    bottle.style.transition = `transform 0.7s cubic-bezier(0.2, 0.8, 0.4, 1)`;
+    bottle.style.transition = `transform 2.5s cubic-bezier(0.15, 0.85, 0.35, 1)`;
     bottle.style.transform  = `translate(-50%, -50%) rotate(${spins * 360}deg)`;
-    setTimeout(() => { spinAnimRunning = false; }, 800);
+    setTimeout(() => { spinAnimRunning = false; }, 2700);
   }
 }
 
@@ -2788,7 +2788,7 @@ function canAccessLevelClient(player, level, freeMode, minLvl) {
   if (freeMode) return true;
   if (level <= 1) return true;
   const prev = level - 1;
-  const xpThreshold = level * 6;
+  const xpThreshold = prev * 6; // XP earned from 3 median-difficulty dares at level N-1 = (N-1)*6
   return player.xp >= xpThreshold && (player.clearedLevels || []).includes(prev);
 }
 
@@ -3600,21 +3600,25 @@ const LEVELUP_TEXTS = {
   10: { msg: "FULL EXTREME MODE. You actually went there. 💀🔞"        },
 };
 
-let myPrevClearedLevels = null;
+let myPrevAccessibleLevels = null;
 let levelupTimer = null;
 
-function checkLevelUp(me) {
-  if (!me) return;
-  const cleared = me.clearedLevels || [];
-  if (myPrevClearedLevels === null) {
-    myPrevClearedLevels = [...cleared];
+function checkLevelUp(me, state) {
+  if (!me || !state) return;
+  const freeMode = state.levelMode === 'free';
+  const minLvl   = state.minLevel ?? 1;
+  const accessible = [];
+  for (let lvl = 1; lvl <= 10; lvl++) {
+    if (canAccessLevelClient(me, lvl, freeMode, minLvl)) accessible.push(lvl);
+  }
+  if (myPrevAccessibleLevels === null) {
+    myPrevAccessibleLevels = accessible;
     return;
   }
-  const newLevels = cleared.filter(l => !myPrevClearedLevels.includes(l));
+  const newLevels = accessible.filter(l => !myPrevAccessibleLevels.includes(l));
   if (newLevels.length > 0) {
-    const highest = Math.max(...newLevels);
-    showLevelUpAnimation(highest + 1); // the level that just became accessible
-    myPrevClearedLevels = [...cleared];
+    showLevelUpAnimation(Math.max(...newLevels));
+    myPrevAccessibleLevels = accessible;
   }
 }
 
