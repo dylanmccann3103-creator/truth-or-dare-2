@@ -1628,6 +1628,14 @@ input::placeholder { color: #7a6b8a; }
 <!-- Toast -->
 <div class="toast" id="toast"></div>
 
+<!-- Update banner (host-only, shown when a newer GitHub release exists) -->
+<div id="update-banner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:10000;background:linear-gradient(90deg,#7c3aed,#a855f7);color:#fff;font-family:'Instrument Sans',sans-serif;font-size:.85rem;padding:10px 16px;display:none;align-items:center;gap:12px;box-shadow:0 2px 12px rgba(0,0,0,.4);">
+  <span style="font-size:1.1rem">🆕</span>
+  <span id="update-banner-text" style="flex:1"></span>
+  <a id="update-banner-link" href="#" target="_blank" rel="noopener" style="color:#fde68a;font-weight:700;white-space:nowrap;text-decoration:underline">Download</a>
+  <button onclick="document.getElementById('update-banner').style.display='none'" style="background:none;border:none;color:#e9d5ff;font-size:1.2rem;cursor:pointer;padding:0 4px;line-height:1">✕</button>
+</div>
+
 <!-- Level-10 Extreme warning modal -->
 <div id="modal-extreme" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.82);align-items:center;justify-content:center;padding:24px;">
   <div style="background:#1a0d26;border:2px solid #ef4444;border-radius:20px;max-width:380px;width:100%;padding:28px 24px;text-align:center;">
@@ -1994,6 +2002,7 @@ function confirmEquipment() {
 
 function createRoom(hostMode) {
   myHostMode = hostMode;
+  checkForUpdate();
   socket.emit('create-room', { hostMode }, (res) => {
     if (!res.ok) return toast(res.error, 'danger');
     myRoom = res.code;
@@ -3710,6 +3719,26 @@ function toast(msg, type = 'info') {
   el.classList.add('show');
   clearTimeout(el._t);
   el._t = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+// ─── Update check (host only) ─────────────────────────────────────────────────
+let _updateChecked = false;
+async function checkForUpdate() {
+  if (_updateChecked) return;
+  _updateChecked = true;
+  try {
+    const res = await fetch('/api/update-check');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.updateAvailable) return;
+    const banner = document.getElementById('update-banner');
+    document.getElementById('update-banner-text').textContent =
+      `Update available: ${data.name || data.latest} (you have ${data.current}) — download the latest release for new features & fixes.`;
+    document.getElementById('update-banner-link').href = data.url || '#';
+    banner.style.display = 'flex';
+    // Push content down so banner doesn't overlap
+    document.body.style.paddingTop = banner.offsetHeight + 'px';
+  } catch { /* ignore network errors */ }
 }
 
 // ─── Background / Continue ────────────────────────────────────────────────────
