@@ -4,6 +4,16 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag (e.g. v1.2.0)'
+        required: true
+        default: 'v1.2.0'
+      release_notes:
+        description: 'Release notes (markdown)'
+        required: false
+        default: ''
 
 jobs:
   release:
@@ -60,21 +70,33 @@ jobs:
           cd /tmp/pkg && zip -qr truth-or-dare-2.zip truth-or-dare-2/
           echo "ZIP_SIZE=$(du -sh /tmp/pkg/truth-or-dare-2.zip | cut -f1)" >> $GITHUB_ENV
 
+      - name: Set version and notes
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+            NOTES="${{ github.event.inputs.release_notes }}"
+          else
+            echo "version=${{ github.ref_name }}" >> $GITHUB_OUTPUT
+            NOTES=""
+          fi
+          if [ -z "$NOTES" ]; then
+            NOTES="## Download
+
+          Download **truth-or-dare-2.zip**, unzip it, then:
+
+          - **Windows:** double-click \`start.bat\`
+          - **Mac / Linux:** run \`./start.sh\`
+
+          No installation needed — Node.js $NODE_BUNDLE_VERSION is bundled inside the zip."
+          fi
+          echo "$NOTES" > /tmp/notes.md
+
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_NOTES: |
-            ## Download
-
-            Download **truth-or-dare-2.zip**, unzip it, then:
-
-            - **Windows:** double-click `start.bat`
-            - **Mac / Linux:** run `./start.sh`
-
-            No installation needed — Node.js ${{ env.NODE_BUNDLE_VERSION }} is bundled inside the zip.
         run: |
-          echo "$RELEASE_NOTES" > /tmp/notes.md
-          gh release create "${{ github.ref_name }}" \
+          gh release create "${{ steps.meta.outputs.version }}" \
             /tmp/pkg/truth-or-dare-2.zip \
-            --title "Truth or Dare 2.0 ${{ github.ref_name }}" \
+            --title "Truth or Dare 2.0 ${{ steps.meta.outputs.version }}" \
             --notes-file /tmp/notes.md
