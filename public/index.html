@@ -2788,7 +2788,7 @@ function canAccessLevelClient(player, level, freeMode, minLvl) {
   if (freeMode) return true;
   if (level <= 1) return true;
   const prev = level - 1;
-  const xpThreshold = prev * 6; // XP earned from 3 median-difficulty dares at level N-1 = (N-1)*6
+  const xpThreshold = 3 * prev * level; // cumulative: sum(i=1..N-1) of i*2*3 = 3*(N-1)*N
   return player.xp >= xpThreshold && (player.clearedLevels || []).includes(prev);
 }
 
