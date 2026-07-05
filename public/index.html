@@ -720,6 +720,46 @@ input::placeholder { color: #7a6b8a; }
 }
 .target-pick-btn:active { background: rgba(255,255,255,0.12); }
 
+/* ─── In-game settings drawer (host only) ──────────────────────────── */
+#settings-fab {
+  position: fixed; bottom: 20px; right: 16px; z-index: 700;
+  width: 40px; height: 40px;
+  background: rgba(30,20,50,0.85);
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  display: none; align-items: center; justify-content: center;
+  font-size: 1.2rem; cursor: pointer; color: #c4b8d8;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+  transition: background 0.15s;
+}
+#settings-fab:hover { background: rgba(124,58,237,0.3); }
+#settings-fab.visible { display: flex; }
+
+#settings-drawer-overlay {
+  position: fixed; inset: 0; z-index: 750;
+  background: rgba(0,0,0,0.55);
+  backdrop-filter: blur(4px);
+  display: none;
+}
+#settings-drawer-overlay.open { display: block; }
+
+#settings-drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 760;
+  width: min(320px, 88vw);
+  background: #13101e;
+  border-left: 1px solid var(--glass-border);
+  padding: 20px 16px;
+  overflow-y: auto;
+  transform: translateX(100%);
+  transition: transform 0.28s cubic-bezier(0.4,0,0.2,1);
+}
+#settings-drawer.open { transform: translateX(0); }
+#settings-drawer h3 { margin: 0 0 16px; font-size: 1rem; }
+.drawer-label {
+  font-size: 0.78rem; color: #7a6b8a; margin: 12px 0 4px;
+}
+.drawer-label:first-of-type { margin-top: 0; }
+
 /* ─── Power-up shop overlay ────────────────────────────────────────── */
 #powerup-shop-overlay {
   position: fixed; inset: 0; z-index: 800;
@@ -1032,7 +1072,7 @@ input::placeholder { color: #7a6b8a; }
         <div class="pill-select" data-val="gay"    onclick="selectPill('orientation','gay',this)">Gay</div>
         <div class="pill-select" data-val="other"  onclick="selectPill('orientation','other',this)">Other</div>
       </div>
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:11px;" onclick="document.getElementById('setup-all-combos').click()">
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:11px;">
         <div id="setup-flexible-check" style="width:20px;height:20px;border-radius:6px;flex:none;display:flex;align-items:center;justify-content:center;font-size:.9rem;font-weight:700;transition:all .18s ease;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.18);color:#fff;"></div>
         <input type="checkbox" id="setup-all-combos" style="display:none;" onchange="updateFlexibleCheck()"/>
         <span style="font:500 .84rem/1 'Instrument Sans',sans-serif;color:#9b89b4;">I'm flexible — any combination works</span>
@@ -1426,6 +1466,78 @@ input::placeholder { color: #7a6b8a; }
   <!-- Host end-game button -->
   <div id="duel-end-game-wrap" style="display:none;width:100%;max-width:480px">
     <button class="btn btn-danger btn-sm" onclick="endGame()">🏁 End Game</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     In-game Settings FAB + Drawer (host only)
+═══════════════════════════════════════════════════════════════════ -->
+<button id="settings-fab" onclick="openSettingsDrawer()" title="Game Settings">⋯</button>
+
+<div id="settings-drawer-overlay" onclick="closeSettingsDrawer()"></div>
+
+<div id="settings-drawer">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+    <h3 style="margin:0">⚙️ Game Settings</h3>
+    <button onclick="closeSettingsDrawer()" style="background:none;border:none;color:#7a6b8a;font-size:1.3rem;cursor:pointer;line-height:1">✕</button>
+  </div>
+
+  <div class="drawer-label">Economy</div>
+  <div class="config-row" id="drawer-economy">
+    <button class="config-btn" data-key="economyMode" data-val="schaars"    onclick="setGameConfig('economyMode','schaars')">Scarce</button>
+    <button class="config-btn" data-key="economyMode" data-val="gemiddeld"  onclick="setGameConfig('economyMode','gemiddeld')">Medium</button>
+    <button class="config-btn" data-key="economyMode" data-val="overvloedig" onclick="setGameConfig('economyMode','overvloedig')">Generous</button>
+  </div>
+
+  <div class="drawer-label">Targeting</div>
+  <div class="config-row" id="drawer-targeting">
+    <button class="config-btn" data-key="targetingMode" data-val="self"    onclick="setGameConfig('targetingMode','self')">Self</button>
+    <button class="config-btn" data-key="targetingMode" data-val="50-50"   onclick="setGameConfig('targetingMode','50-50')">50-50</button>
+    <button class="config-btn" data-key="targetingMode" data-val="random"  onclick="setGameConfig('targetingMode','random')">Random</button>
+  </div>
+
+  <div class="drawer-label">Roulette</div>
+  <div class="config-row" id="drawer-roulette">
+    <button class="config-btn" data-key="rouletteMode" data-val="off"    onclick="setGameConfig('rouletteMode','off')">Off</button>
+    <button class="config-btn" data-key="rouletteMode" data-val="plus1"  onclick="setGameConfig('rouletteMode','plus1')">+1 Level</button>
+    <button class="config-btn" data-key="rouletteMode" data-val="block"  onclick="setGameConfig('rouletteMode','block')">Block</button>
+  </div>
+
+  <div class="drawer-label">Min Level <span id="drawer-minlevel-val" style="font-weight:400"></span></div>
+  <div class="config-row" id="drawer-minlevel" style="flex-wrap:wrap">
+    <button class="config-btn" data-val="1" onclick="setGameConfig('minLevel',1)">1</button>
+    <button class="config-btn" data-val="2" onclick="setGameConfig('minLevel',2)">2</button>
+    <button class="config-btn" data-val="3" onclick="setGameConfig('minLevel',3)">3</button>
+    <button class="config-btn" data-val="4" onclick="setGameConfig('minLevel',4)">4</button>
+    <button class="config-btn" data-val="5" onclick="setGameConfig('minLevel',5)">5</button>
+    <button class="config-btn" data-val="6" onclick="setGameConfig('minLevel',6)">6</button>
+    <button class="config-btn" data-val="7" onclick="setGameConfig('minLevel',7)">7</button>
+    <button class="config-btn" data-val="8" onclick="setGameConfig('minLevel',8)">8</button>
+    <button class="config-btn" data-val="9" onclick="setGameConfig('minLevel',9)">9</button>
+  </div>
+
+  <div class="drawer-label">Max Level <span id="drawer-maxlevel-val" style="font-weight:400"></span></div>
+  <div class="config-row" id="drawer-maxlevel" style="flex-wrap:wrap">
+    <button class="config-btn" data-val="2"  onclick="setGameConfig('maxLevel',2)">2</button>
+    <button class="config-btn" data-val="3"  onclick="setGameConfig('maxLevel',3)">3</button>
+    <button class="config-btn" data-val="4"  onclick="setGameConfig('maxLevel',4)">4</button>
+    <button class="config-btn" data-val="5"  onclick="setGameConfig('maxLevel',5)">5</button>
+    <button class="config-btn" data-val="6"  onclick="setGameConfig('maxLevel',6)">6</button>
+    <button class="config-btn" data-val="7"  onclick="setGameConfig('maxLevel',7)">7</button>
+    <button class="config-btn" data-val="8"  onclick="setGameConfig('maxLevel',8)">8</button>
+    <button class="config-btn" data-val="9"  onclick="setGameConfig('maxLevel',9)">9</button>
+    <button class="config-btn" data-val="10" onclick="setGameConfig('maxLevel',10)">10</button>
+  </div>
+
+  <div class="drawer-label">Power-ups <span style="font-weight:400">(tap to toggle)</span></div>
+  <div class="config-row" id="drawer-powerups" style="flex-wrap:wrap">
+    <button class="config-btn" data-pu="skip"           onclick="togglePowerup('skip')">⏭ Skip</button>
+    <button class="config-btn" data-pu="immunity_stone" onclick="togglePowerup('immunity_stone')">🛡️ Immunity</button>
+    <button class="config-btn" data-pu="force_swap"     onclick="togglePowerup('force_swap')">🔄 Swap</button>
+    <button class="config-btn" data-pu="double_xp"      onclick="togglePowerup('double_xp')">⚡ 2×XP</button>
+    <button class="config-btn" data-pu="insight"        onclick="togglePowerup('insight')">🔮 Insight</button>
+    <button class="config-btn" data-pu="sabotage"       onclick="togglePowerup('sabotage')">💀 Sabotage</button>
+    <button class="config-btn" data-pu="auto_win_duel"  onclick="togglePowerup('auto_win_duel')">🏆 Auto-Win</button>
   </div>
 </div>
 
@@ -2065,6 +2177,47 @@ function joinRoom() {
   });
 }
 
+// ─── In-game Settings Drawer ──────────────────────────────────────────────────
+function openSettingsDrawer() {
+  document.getElementById('settings-drawer-overlay').classList.add('open');
+  document.getElementById('settings-drawer').classList.add('open');
+}
+function closeSettingsDrawer() {
+  document.getElementById('settings-drawer-overlay').classList.remove('open');
+  document.getElementById('settings-drawer').classList.remove('open');
+}
+function updateDrawerUI(state) {
+  const fab = document.getElementById('settings-fab');
+  if (!fab) return;
+  const isHost = amHost || (state.displayHostId && state.displayHostId === myId);
+  const inGame = state.phase === 'game';
+  fab.classList.toggle('visible', isHost && inGame);
+
+  if (!isHost) return;
+  const configs = { targetingMode: state.targetingMode, rouletteMode: state.rouletteMode, economyMode: state.economyMode };
+  ['targeting', 'roulette', 'economy'].forEach(group => {
+    document.querySelectorAll(`#drawer-${group} .config-btn`).forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.val === configs[btn.dataset.key]);
+    });
+  });
+  const minLvl = state.minLevel || 1;
+  const maxLvl = state.maxLevel || 10;
+  document.querySelectorAll('#drawer-minlevel .config-btn').forEach(btn => {
+    btn.classList.toggle('active', parseInt(btn.dataset.val) === minLvl);
+  });
+  document.querySelectorAll('#drawer-maxlevel .config-btn').forEach(btn => {
+    btn.classList.toggle('active', parseInt(btn.dataset.val) === maxLvl);
+  });
+  const minValEl = document.getElementById('drawer-minlevel-val');
+  if (minValEl) minValEl.textContent = `(${minLvl})`;
+  const maxValEl = document.getElementById('drawer-maxlevel-val');
+  if (maxValEl) maxValEl.textContent = `(${maxLvl})`;
+  const enabled = state.enabledPowerups || [];
+  document.querySelectorAll('#drawer-powerups .config-btn').forEach(btn => {
+    btn.classList.toggle('active', enabled.includes(btn.dataset.pu));
+  });
+}
+
 // ─── Game Config ──────────────────────────────────────────────────────────────
 let localEnabledPowerups = [];
 
@@ -2380,6 +2533,7 @@ function renderLobby(state) {
 // ─── Game State Handler ───────────────────────────────────────────────────────
 function handleRoomState(state) {
   roomState = state;
+  updateDrawerUI(state);
 
   // Keep the card editor list in sync whenever customCards change
   if (document.getElementById('screen-card-editor')?.classList.contains('active')) {
@@ -2387,7 +2541,7 @@ function handleRoomState(state) {
   }
 
   if (state.phase === 'lobby') {
-    myPrevClearedLevels = null; // reset so level-up fires fresh next game
+    myPrevAccessibleLevels = null; // reset so level-up fires fresh next game
     myLevelChosen = false;      // reset so first turn of new game shows level picker
     renderLobby(state);
     return;
@@ -2411,7 +2565,7 @@ function handleRoomState(state) {
     const isDisplayHost = state.displayHostId === myId;
     const isActive      = turn.performerId === myId;
     const me = state.players[myId];
-    if (me) { updateHud(me); checkLevelUp(me); }
+    if (me) { updateHud(me); checkLevelUp(me, state); }
 
     // Display host always sees the display screen during game
     if (isDisplayHost) {
@@ -2523,9 +2677,9 @@ function buildSpinScreen(state) {
     bottle.style.transition = 'none';
     bottle.style.transform = `translate(-50%, -50%) rotate(0deg)`;
     bottle.offsetHeight; // force reflow
-    bottle.style.transition = `transform 0.7s cubic-bezier(0.2, 0.8, 0.4, 1)`;
+    bottle.style.transition = `transform 2.5s cubic-bezier(0.15, 0.85, 0.35, 1)`;
     bottle.style.transform  = `translate(-50%, -50%) rotate(${spins * 360}deg)`;
-    setTimeout(() => { spinAnimRunning = false; }, 800);
+    setTimeout(() => { spinAnimRunning = false; }, 2700);
   }
 }
 
@@ -2634,7 +2788,7 @@ function canAccessLevelClient(player, level, freeMode, minLvl) {
   if (freeMode) return true;
   if (level <= 1) return true;
   const prev = level - 1;
-  const xpThreshold = level * 6;
+  const xpThreshold = 3 * prev * level; // cumulative: sum(i=1..N-1) of i*2*3 = 3*(N-1)*N
   return player.xp >= xpThreshold && (player.clearedLevels || []).includes(prev);
 }
 
@@ -3446,21 +3600,25 @@ const LEVELUP_TEXTS = {
   10: { msg: "FULL EXTREME MODE. You actually went there. 💀🔞"        },
 };
 
-let myPrevClearedLevels = null;
+let myPrevAccessibleLevels = null;
 let levelupTimer = null;
 
-function checkLevelUp(me) {
-  if (!me) return;
-  const cleared = me.clearedLevels || [];
-  if (myPrevClearedLevels === null) {
-    myPrevClearedLevels = [...cleared];
+function checkLevelUp(me, state) {
+  if (!me || !state) return;
+  const freeMode = state.levelMode === 'free';
+  const minLvl   = state.minLevel ?? 1;
+  const accessible = [];
+  for (let lvl = 1; lvl <= 10; lvl++) {
+    if (canAccessLevelClient(me, lvl, freeMode, minLvl)) accessible.push(lvl);
+  }
+  if (myPrevAccessibleLevels === null) {
+    myPrevAccessibleLevels = accessible;
     return;
   }
-  const newLevels = cleared.filter(l => !myPrevClearedLevels.includes(l));
+  const newLevels = accessible.filter(l => !myPrevAccessibleLevels.includes(l));
   if (newLevels.length > 0) {
-    const highest = Math.max(...newLevels);
-    showLevelUpAnimation(highest + 1); // the level that just became accessible
-    myPrevClearedLevels = [...cleared];
+    showLevelUpAnimation(Math.max(...newLevels));
+    myPrevAccessibleLevels = accessible;
   }
 }
 
