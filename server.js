@@ -17,9 +17,9 @@ const { cards: ALL_CARDS } = require('./data/dares.json');
 const { selectCard } = require('./lib/selectCard');
 const {
   coinsByEconomy, calcRewards, applyImmunity, POWERUP_COSTS,
-  BASE_GENDERS, mergeGenders, clothingCategory,
-  isClothingRemovalCard, clothingTokenKind, stillOnItems, autoPickableItems,
-  pickClothingItem, renderTokens, selectTarget,
+  clothingCategory,
+  isClothingRemovalCard, clothingTokenKind, clothingTokenSlot, itemsInSlot, autoPickPool,
+  stillOnItems, pickClothingItem, renderTokens, selectTarget,
 } = require('./lib/gameHelpers');
 const { canAccessLevel, maxUnlockedLevel } = require('./lib/progressionHelpers');
 
@@ -43,8 +43,7 @@ if (!BASE_URL) {
   console.warn('[warn] BASE_URL not set — QR codes will use local IP (fine for LAN, wrong on Railway)');
 }
 
-const ALL_TAGS = ['general','flirty','clothing','body','physical','feet','kissing','speaking','oral','intimate','explicit','anal','bondage','toy','public','exposure'];
-const EMOJIS   = ['🦊','🐱','🐶','🦁','🐯','🦋','🐝','🦄','🐸','🐙','🦀','🌙','⭐','🍓','🌹'];
+const EMOJIS = ['🦊','🐱','🐶','🦁','🐯','🦋','🐝','🦄','🐸','🐙','🦀','🌙','⭐','🍓','🌹'];
 
 // ─── Room Store ───────────────────────────────────────────────────────────────
 const rooms = {};
@@ -86,10 +85,8 @@ function createRoom(hostId, hostMode = 'display') {
     targetingMode: '50-50',         // 'self' | '50-50' | 'random'
     economyMode: 'schaars',         // 'schaars' | 'gemiddeld' | 'overvloedig'
     enabledPowerups: [],
-    activeEvent: null,
     cardPool: null,          // null = use ALL_CARDS; set from host's active packages
     equipmentLimits: [],     // equip_* tags for unavailable equipment — filtered from card pool
-    knownGenders: BASE_GENDERS.map(g => ({ ...g })), // base + merged pack genders
     customCards: [],         // cards added by host during lobby
     backgroundActivities: [],          // active background dares (continue-dare)
   };
@@ -161,12 +158,17 @@ function prepareServedCard(room, turn, performer, sel) {
     turn.clothingOwner = (kind === 'ct') ? 'target' : 'performer';
     if (owner) {
       if (kind === 'c' || kind === 'ct') {
-        // Auto-pick: weighted pick now (no underwear below level 6), consume on completion.
-        const pick = pickClothingItem(autoPickableItems(owner.clothingItems, card.level));
-        if (pick) {
+        // Auto-pick: weighted pick now (no underwear below level 6, slot token honoured),
+        // consumed on completion. 'feet' picks one item from EACH foot ("both socks").
+        const pool = autoPickPool(owner.clothingItems, card);
+        const picks = clothingTokenSlot(card) === 'feet'
+          ? [pickClothingItem(itemsInSlot(pool, 'foot_left')), pickClothingItem(itemsInSlot(pool, 'foot_right'))].filter(Boolean)
+          : [pickClothingItem(pool)].filter(Boolean);
+        if (picks.length > 0) {
           turn.clothingMode = 'auto';
-          turn.clothingPick = { key: pick.key };
-          if (kind === 'ct') ctLabel = pick.value; else cLabel = pick.value;
+          turn.clothingPick = { keys: picks.map(p => p.key) };
+          const label = picks.map(p => p.value).join(' + ');
+          if (kind === 'ct') ctLabel = label; else cLabel = label;
         }
       } else {
         // Player-choice: offer every still-on item (player may take off anything).
@@ -198,7 +200,9 @@ function applyClothingCompletion(room, turn, performer) {
   }
   const owner = turn.clothingOwner === 'target' ? room.players[turn.targetId] : performer;
   if (turn.clothingMode === 'auto' && turn.clothingPick && owner) {
-    markClothingRemoved(owner, turn.clothingPick.key);
+    for (const k of (turn.clothingPick.keys || [turn.clothingPick.key])) {
+      markClothingRemoved(owner, k);
+    }
   }
   // (player-choice removals already applied via the 'remove-clothing' event)
   if (owner) owner.clothingStreak = (owner.clothingStreak || 0) + 1;
@@ -212,27 +216,12 @@ function generateToken() {
 
 // ─── Game helpers ─────────────────────────────────────────────────────────────
 
-function pickTarget(room, performerId, excludeId = null) {
-  let others = room.turnOrder.filter(id => id !== performerId && room.players[id] && room.players[id].connected !== false && !room.players[id].occupied);
-  if (excludeId) others = others.filter(id => id !== excludeId);
-  if (others.length === 0) return (excludeId ? null : performerId);
-
-  const mode = room.targetingMode;
-  if (mode === 'self') return performerId;
-  if (mode === 'random') return others[Math.floor(Math.random() * others.length)];
-  // '50-50': half chance self, half chance random other
-  return Math.random() < 0.5
-    ? performerId
-    : others[Math.floor(Math.random() * others.length)];
-}
-
-
-function advanceTurn(room) {
-  room.currentTurnIndex++;
-  room.currentTurn = {
-    targetId: null, performerId: null,
+// A blank turn — the single place the turn shape is defined.
+function freshTurn(phase, performerId = null) {
+  return {
+    targetId: null, performerId,
     choice: null, card: null,
-    phase: 'spinning',
+    phase,
     recycled: false, softFlagged: false, rouletteUpgrade: false,
     attribution: null,
     doubleXp: false,
@@ -241,7 +230,65 @@ function advanceTurn(room) {
     duelAutoWinnerId: null,
     forfeit: null,
     timer: null,
+    immuneProc: false,   // immunity triggered — performer may pass or deal the card
+    sharedWithId: null,  // share stone proc — second player also performs
+    dealtToId: null,     // force_swap — this player performs instead (coins to them)
   };
+}
+
+// Can `p` be handed this card as its performer? Mirrors selectCard's performer-side
+// safety checks (hard limits, gender, body parts) — used by force_swap dealing.
+function canPerformCard(card, p) {
+  if (!card || !p) return false;
+  if (card.tags && card.tags.some(t => (p.limits || []).includes(t))) return false;
+  if (card.genderRequired && card.genderRequired.length > 0) {
+    const ok = p.availableForAllCombos || p.gender === 'prefer_not_to_say' ||
+               card.genderRequired.includes(p.gender);
+    if (!ok) return false;
+  }
+  if (card.performerGenitals && card.performerGenitals.length > 0) {
+    if (!card.performerGenitals.some(g => (p.genitals || []).includes(g))) return false;
+  }
+  return true;
+}
+
+// Count a completed dare toward level clearing (≥3 on a level = cleared).
+function trackLevelClear(performer, lvl) {
+  performer.daresCompletedPerLevel[lvl] = (performer.daresCompletedPerLevel[lvl] || 0) + 1;
+  if (performer.daresCompletedPerLevel[lvl] >= 3 && !performer.clearedLevels.includes(lvl)) {
+    performer.clearedLevels.push(lvl);
+  }
+}
+
+// Insight: pre-draw one card of each type at the performer's current level so they
+// can READ all three and pick. Draws are stored server-side on the turn and sent
+// privately to the performer only (never broadcast — see roomPublicState strip).
+function drawInsightPreviews(room, performer) {
+  const candidates = connectedCandidates(room, performer.id);
+  const scMode = room.rouletteMode === 'block' ? 'block' : 'off';
+  const lvl = performer.currentLevel || 1;
+  const draws = {};
+  for (const type of ['truth', 'dare', 'duel']) {
+    draws[type] = selectCard(getRoomCards(room), type, performer, candidates, lvl,
+      performer.usedCardIds, { rouletteMode: scMode });
+  }
+  return draws;
+}
+
+function emitInsightPreview(room, performer) {
+  const draws = room.currentTurn?.insightDraws;
+  if (!draws) return;
+  const pick = sel => sel?.card
+    ? { text: sel.card.text, level: sel.card.level, difficulty: sel.card.difficulty }
+    : null;
+  io.to(performer.id).emit('insight-preview', {
+    truth: pick(draws.truth), dare: pick(draws.dare), duel: pick(draws.duel),
+  });
+}
+
+function advanceTurn(room) {
+  room.currentTurnIndex++;
+  room.currentTurn = freshTurn('spinning');
   io.to(room.code).emit('room-state', roomPublicState(room));
 
   // After brief spin delay, resolve performer + target
@@ -263,19 +310,13 @@ function advanceTurn(room) {
       return;
     }
     // Target (PB) is drawn AFTER card selection — not here. Choosing phase has no target.
-    room.currentTurn = {
-      targetId: null, performerId,
-      choice: null, card: null,
-      phase: 'choosing',
-      recycled: false, softFlagged: false, rouletteUpgrade: false,
-      attribution: null,
-      doubleXp: false,
-      insightRevealed: false,
-      insightType: null,
-      duelAutoWinnerId: null,
-      forfeit: null,
-      timer: null,
-    };
+    room.currentTurn = freshTurn('choosing', performerId);
+    // Armed insight: pre-draw all three cards so the performer can read them.
+    const perf = room.players[performerId];
+    if (perf?.insightPending) {
+      room.currentTurn.insightDraws = drawInsightPreviews(room, perf);
+      emitInsightPreview(room, perf);
+    }
     io.to(room.code).emit('room-state', roomPublicState(room));
   }, 800);
 }
@@ -312,6 +353,10 @@ function roomPublicState(room) {
         })),
       },
       immunity: p.immunity,
+      immunitySuppressed: p.immunitySuppressed || 0,
+      insightPending: p.insightPending || false,
+      doubleXpRounds: p.doubleXpRounds || 0,
+      shareChance: p.shareChance || 0,
       activePowerups: p.activePowerups || [],
       gender: p.gender,
       genitals: p.genitals || [],
@@ -337,16 +382,21 @@ function roomPublicState(room) {
     players: publicPlayers,
     turnOrder: room.turnOrder,
     currentTurnIndex: room.currentTurnIndex,
-    currentTurn: room.currentTurn,
+    // insightDraws stays server-side — the previews go privately to the performer only
+    currentTurn: room.currentTurn ? { ...room.currentTurn, insightDraws: undefined } : null,
     targetingMode: room.targetingMode,
     rouletteMode: room.rouletteMode,
     economyMode: room.economyMode,
     minLevel: room.minLevel ?? 1,
     maxLevel: room.maxLevel ?? 10,
     levelMode: room.levelMode ?? 'locked',
-    minStartLevel: room.minStartLevel,
     enabledPowerups: room.enabledPowerups || [],
-    knownGenders: room.knownGenders || [],
+    // Languages + tags present in the active card pool — drive the setup pickers so
+    // players only see what is actually in play (incl. pack tags, minus equipment-filtered).
+    // ponytail: recomputed every broadcast (~100 cards, cheap); cache if pools grow huge
+    availableLanguages: [...new Set(getRoomCards(room).flatMap(c =>
+      (c.text && typeof c.text === 'object') ? Object.keys(c.text) : []))],
+    availableTags: [...new Set(getRoomCards(room).flatMap(c => c.tags || []))].sort(),
     customCards: room.customCards || [],
     backgroundActivities: (room.backgroundActivities || []).map(a => ({
       id: a.id,
@@ -385,11 +435,16 @@ function awardDareCompletion(room, turn, achievedDifficulty) {
   const performer = room.players[turn.performerId];
   if (!performer) return;
 
-  const xpBase = turn.card.level * achievedDifficulty;
-  const xpEarned = turn.doubleXp ? xpBase * 2 : xpBase;
+  // calcRewards owns the reward formula — feed it the achieved tier as difficulty.
+  const timedDoubleXp = turn.doubleXp || (performer.doubleXpRounds || 0) > 0;
+  const { xpEarned, coinRecipients } = calcRewards(
+    { ...turn.card, difficulty: achievedDifficulty },
+    { type: 'solo', performerId: turn.performerId },
+    room.economyMode, timedDoubleXp
+  );
+  if ((performer.doubleXpRounds || 0) > 0) performer.doubleXpRounds--;
   performer.xp += xpEarned;
-
-  const coinsEarned = Math.max(3, coinsByEconomy(turn.card.level * achievedDifficulty, room.economyMode));
+  const coinsEarned = coinRecipients[0]?.coins || 0;
   performer.coins += coinsEarned;
 
   // Duo/target-required timed cards: target also earns coins (full amount each)
@@ -398,14 +453,8 @@ function awardDareCompletion(room, turn, achievedDifficulty) {
     if (target) target.coins += coinsEarned;
   }
 
-  // Track level clearing (mirrors complete-dare handler)
-  const lvl = turn.card.level;
-  performer.daresCompletedPerLevel[lvl] = (performer.daresCompletedPerLevel[lvl] || 0) + 1;
-  if (performer.daresCompletedPerLevel[lvl] >= 3 && !performer.clearedLevels.includes(lvl)) {
-    performer.clearedLevels.push(lvl);
-  }
-
-  console.log(`[xp] ${performer.name} +${xpEarned}xp +${coinsEarned}coins (timed, level ${lvl}, tier ${achievedDifficulty})`);
+  trackLevelClear(performer, turn.card.level);
+  console.log(`[xp] ${performer.name} +${xpEarned}xp +${coinsEarned}coins (timed, level ${turn.card.level}, tier ${achievedDifficulty})`);
 }
 
 // ─── Socket.io Events ─────────────────────────────────────────────────────────
@@ -465,6 +514,10 @@ io.on('connection', (socket) => {
       occupied: false,
       backgroundDare: null,
       immunity: 0,
+      immunitySuppressed: 0,          // sabotage: turns with immunity forced to 0
+      insightPending: false,          // insight armed — choose truth/dare/duel next turn
+      doubleXpRounds: 0,              // double_xp: remaining own turns with 2× XP
+      shareChance: 0,                 // share stones: chance a second player joins
       activePowerups: [],
       gender: gender || null,
       genitals: Array.isArray(genitals) ? genitals : [],
@@ -531,7 +584,7 @@ io.on('connection', (socket) => {
   });
 
   // Host starts the game
-  socket.on('start-game', ({ code, cardPool, genders }, cb) => {
+  socket.on('start-game', ({ code, cardPool }, cb) => {
     const room = getRoom(code);
     if (!room) return cb({ ok: false, error: 'Room not found' });
     if (room.host !== socket.id) return cb({ ok: false, error: 'Only the host can start' });
@@ -542,11 +595,6 @@ io.on('connection', (socket) => {
     if (Array.isArray(cardPool) && cardPool.length > 0) {
       room.cardPool = cardPool;
       console.log(`[cards] Room ${code} using custom pool: ${cardPool.length} cards`);
-    }
-
-    // Merge any pack-declared custom genders into the known list (data-driven gender).
-    if (Array.isArray(genders) && genders.length > 0) {
-      room.knownGenders = mergeGenders(room.knownGenders, genders);
     }
 
     room.phase = 'game';
@@ -587,6 +635,11 @@ io.on('connection', (socket) => {
     }
 
     player.currentLevel = lvl;
+    // Insight previews were drawn at the old level — redraw at the new one.
+    if (room.currentTurn.insightDraws) {
+      room.currentTurn.insightDraws = drawInsightPreviews(room, player);
+      emitInsightPreview(room, player);
+    }
     cb && cb({ ok: true });
     io.to(code).emit('room-state', roomPublicState(room));
   });
@@ -600,17 +653,33 @@ io.on('connection', (socket) => {
 
     const performer = room.players[socket.id];
 
-    // Immunity auto-roll: before card selection
-    if (applyImmunity(performer)) {
-      io.to(code).emit('toast', { msg: `🛡️ ${performer.name} is immune this round!` });
-      return advanceTurn(room);
+    // Insight: armed before the turn → performer may deliberately choose 'duel'.
+    const usedInsight = performer.insightPending === true;
+    if (!['truth', 'dare'].concat(usedInsight ? ['duel'] : []).includes(choice)) {
+      return cb && cb({ ok: false, error: 'Invalid choice' });
     }
+    if (usedInsight) performer.insightPending = false;
+
+    // Immunity roll — AFTER this the card is still selected and shown, so an immune
+    // player can choose to pass, do it anyway, or deal it away with force_swap.
+    let immuneProc = false;
+    if ((performer.immunitySuppressed || 0) > 0) {
+      performer.immunitySuppressed--;            // sabotage: no roll this turn
+    } else if (applyImmunity(performer)) {
+      immuneProc = true;
+      io.to(code).emit('toast', { msg: `🛡️ ${performer.name} is immune this round!` });
+    }
+
+    // The pre-drawn insight cards (if armed) — the performer READ these; serve exactly them.
+    const insightDraws = usedInsight ? room.currentTurn.insightDraws : null;
+    delete room.currentTurn.insightDraws;
 
     let effectiveLevel = performer.currentLevel || 1;
     let rouletteUpgrade = false;
 
-    // plus1 roulette: 20% chance of bumping level, never to 10
-    if (room.rouletteMode === 'plus1' && Math.random() < 0.2) {
+    // plus1 roulette: 20% chance of bumping level, never to 10.
+    // Skipped with insight — you picked a card you already read; no bait-and-switch.
+    if (room.rouletteMode === 'plus1' && !usedInsight && Math.random() < 0.2) {
       const bumped = effectiveLevel + 1;
       if (bumped < 10 && canAccessLevel(performer, bumped, room)) {
         effectiveLevel = bumped;
@@ -628,11 +697,15 @@ io.on('connection', (socket) => {
     if (room.targetingMode === 'self')        allowOther = false;
     else if (room.targetingMode === 'random') allowOther = true;
     else                                       allowOther = Math.random() < 0.5; // 50-50
-    const candidatePool = (allowOther && candidates.length > 0) ? candidates : [];
+    // A deliberate (insight) duel always needs opponents, whatever the targeting roll says.
+    const candidatePool = ((allowOther || choice === 'duel') && candidates.length > 0) ? candidates : [];
 
-    // Duel roll: 25% chance when choice is 'dare' and an opponent is available
-    if (choice === 'dare' && candidatePool.length > 0 && Math.random() < 0.25) {
-      const duelResult = selectCard(
+    // Duel: deliberate via insight, or 25% surprise roll on 'dare' (insight suppresses
+    // the surprise — you chose dare on purpose). Immune players never land in a duel.
+    const wantDuel = choice === 'duel' ||
+      (choice === 'dare' && !usedInsight && Math.random() < 0.25);
+    if (!immuneProc && wantDuel && candidatePool.length > 0) {
+      const duelResult = (insightDraws?.duel?.card) ? insightDraws.duel : selectCard(
         getRoomCards(room), 'duel', performer, candidatePool, effectiveLevel,
         performer.usedCardIds, { rouletteMode: scMode }
       );
@@ -653,8 +726,12 @@ io.on('connection', (socket) => {
       }
     }
 
-    const sel = selectCard(
-      getRoomCards(room), choice, performer, candidatePool, effectiveLevel,
+    // Insight-forced duel with no duel card available falls back to a normal dare.
+    const soloChoice = choice === 'duel' ? 'dare' : choice;
+
+    // With insight, serve the exact card the performer previewed.
+    const sel = (insightDraws?.[soloChoice]?.card) ? insightDraws[soloChoice] : selectCard(
+      getRoomCards(room), soloChoice, performer, candidatePool, effectiveLevel,
       performer.usedCardIds, { rouletteMode: scMode }
     );
 
@@ -667,33 +744,73 @@ io.on('connection', (socket) => {
 
     const served = prepareServedCard(room, room.currentTurn, performer, sel);
 
-    room.currentTurn.choice          = choice;
+    // Share stone: chance that a second player must perform the card too.
+    // Safety: partner must not have a hard limit against the card's tags.
+    let sharedWithId = null;
+    if (!immuneProc && (performer.shareChance || 0) > 0 && Math.random() < performer.shareChance) {
+      const partners = connectedCandidates(room, socket.id).filter(c =>
+        c.id !== room.currentTurn.targetId &&
+        !(sel.card.tags || []).some(t => (c.limits || []).includes(t)));
+      if (partners.length > 0) {
+        sharedWithId = partners[Math.floor(Math.random() * partners.length)].id;
+      }
+    }
+
+    room.currentTurn.choice          = soloChoice;
     room.currentTurn.card            = served;
     room.currentTurn.phase           = 'showing';
     room.currentTurn.recycled        = sel.recycled;
     room.currentTurn.softFlagged     = sel.softFlagged;
     room.currentTurn.rouletteUpgrade = rouletteUpgrade;
-    room.currentTurn.attribution     = { type: 'solo', performerId: socket.id };
+    room.currentTurn.immuneProc      = immuneProc;
+    room.currentTurn.sharedWithId    = sharedWithId;
+    room.currentTurn.attribution     = sharedWithId
+      ? { type: 'shared', performerId: socket.id, sharedWithId }
+      : { type: 'solo', performerId: socket.id };
     room.currentTurn.timer           = (served && served.timerMode) ? { state: 'idle' } : null;
+
+    if (sharedWithId) {
+      const partner = room.players[sharedWithId];
+      io.to(code).emit('toast', { msg: `🤝 Shared! ${partner?.name || 'Someone'} joins ${performer.name}'s card!` });
+    }
 
     cb && cb({ ok: true, recycled: sel.recycled, softFlagged: sel.softFlagged, rouletteUpgrade });
     io.to(code).emit('room-state', roomPublicState(room));
   });
 
-  // Performer marks dare complete — award XP and coins, then auto-advance
+  // Immune performer chooses to pass the shown card — no rewards, turn advances.
+  socket.on('immune-pass', ({ code }, cb) => {
+    const room = getRoom(code);
+    if (!room || room.phase !== 'game') return cb && cb({ ok: false });
+    const turn = room.currentTurn;
+    if (!turn || turn.phase !== 'showing' || !turn.immuneProc) {
+      return cb && cb({ ok: false, error: 'Not immune this turn' });
+    }
+    if (turn.performerId !== socket.id) return cb && cb({ ok: false, error: 'Not your turn' });
+    cb && cb({ ok: true });
+    advanceTurn(room);
+  });
+
+  // Performer (or the player a card was dealt to) marks it complete — award, auto-advance
   socket.on('complete-dare', ({ code }, cb) => {
     const room = getRoom(code);
     if (!room) return cb && cb({ ok: false });
-    const performer = room.players[socket.id];
+    const turn = room.currentTurn;
+    if (!turn || turn.phase !== 'showing') return cb && cb({ ok: false, error: 'Wrong phase' });
+    // XP always goes to the turn-holder; a dealt card may be confirmed by its executor.
+    const performer = room.players[turn.performerId];
     if (!performer) return cb && cb({ ok: false });
-    if (room.currentTurn?.performerId !== socket.id) return cb && cb({ ok: false, error: 'Not your turn' });
-    if (room.currentTurn?.phase !== 'showing') return cb && cb({ ok: false, error: 'Wrong phase' });
-    const card = room.currentTurn?.card;
+    if (socket.id !== turn.performerId && socket.id !== turn.dealtToId) {
+      return cb && cb({ ok: false, error: 'Not your turn' });
+    }
+    const card = turn.card;
     if (!card) return cb && cb({ ok: false });
 
+    const doubleXp = turn.doubleXp || (performer.doubleXpRounds || 0) > 0;
     const { xpEarned, coinRecipients } = calcRewards(
-      card, room.currentTurn.attribution, room.economyMode, room.currentTurn.doubleXp || false
+      card, turn.attribution, room.economyMode, doubleXp
     );
+    if ((performer.doubleXpRounds || 0) > 0) performer.doubleXpRounds--;
 
     performer.xp += xpEarned;
 
@@ -703,17 +820,12 @@ io.on('connection', (socket) => {
 
     const coinsEarned = coinRecipients.find(r => r.id === socket.id)?.coins || 0;
 
-    // Track level clearing
-    const lvl = card.level;
-    performer.daresCompletedPerLevel[lvl] = (performer.daresCompletedPerLevel[lvl] || 0) + 1;
-    if (performer.daresCompletedPerLevel[lvl] >= 3 && !performer.clearedLevels.includes(lvl)) {
-      performer.clearedLevels.push(lvl);
-    }
+    trackLevelClear(performer, card.level);
 
     // Clothing removal + strip-streak pacing — consumed on COMPLETION only.
     applyClothingCompletion(room, room.currentTurn, performer);
 
-    console.log(`[xp] ${performer.name} +${xpEarned}xp +${coinsEarned}coins (level ${lvl})`);
+    console.log(`[xp] ${performer.name} +${xpEarned}xp +${coinsEarned}coins (level ${card.level})`);
     cb && cb({ ok: true, xpEarned, coinsEarned });
 
     // Auto-advance after brief reward pause
@@ -998,6 +1110,10 @@ io.on('connection', (socket) => {
       player.occupied = false;
       player.backgroundDare = null;
       player.immunity = 0;
+      player.immunitySuppressed = 0;
+      player.insightPending = false;
+      player.doubleXpRounds = 0;
+      player.shareChance = 0;
       player.activePowerups = [];
       player.ready = false;
       player.clothingStreak = 0;
@@ -1040,6 +1156,7 @@ io.on('connection', (socket) => {
       text: typeof card.text === 'object' ? card.text : { nl: card.text, en: card.text },
       tags: Array.isArray(card.tags) ? card.tags : [],
       genderRequired: card.genderRequired || null,
+      targetGenderRequired: card.targetGenderRequired || null,
       orientationMatters: card.orientationMatters || false,
       targetRequired: card.targetRequired || false,
       performerGenitals: card.performerGenitals || null,
@@ -1074,6 +1191,7 @@ io.on('connection', (socket) => {
       text: card.text || room.customCards[idx].text,
       tags: Array.isArray(card.tags) ? card.tags : room.customCards[idx].tags,
       genderRequired: card.genderRequired !== undefined ? card.genderRequired : room.customCards[idx].genderRequired,
+      targetGenderRequired: card.targetGenderRequired !== undefined ? card.targetGenderRequired : room.customCards[idx].targetGenderRequired,
       orientationMatters: card.orientationMatters !== undefined ? card.orientationMatters : room.customCards[idx].orientationMatters,
       targetRequired: card.targetRequired !== undefined ? card.targetRequired : room.customCards[idx].targetRequired,
       timerMode: card.timerMode !== undefined ? card.timerMode : room.customCards[idx].timerMode,
@@ -1164,26 +1282,21 @@ io.on('connection', (socket) => {
     const winner    = room.players[actualWinnerId];
 
     // XP always goes to performer (turn-holder), coins to winner
+    const duelDoubleXp = turn.doubleXp || (performer?.doubleXpRounds || 0) > 0;
     const { xpEarned, coinRecipients } = calcRewards(
       turn.card,
       { type: 'duel', winnerId: actualWinnerId },
       room.economyMode,
-      turn.doubleXp || false
+      duelDoubleXp
     );
+    if (performer && (performer.doubleXpRounds || 0) > 0) performer.doubleXpRounds--;
 
     if (performer) performer.xp += xpEarned;
     for (const { id, coins } of coinRecipients) {
       if (room.players[id]) room.players[id].coins += coins;
     }
 
-    // Track level clearing for performer
-    if (performer) {
-      const lvl = turn.card.level;
-      performer.daresCompletedPerLevel[lvl] = (performer.daresCompletedPerLevel[lvl] || 0) + 1;
-      if (performer.daresCompletedPerLevel[lvl] >= 3 && !performer.clearedLevels.includes(lvl)) {
-        performer.clearedLevels.push(lvl);
-      }
-    }
+    if (performer) trackLevelClear(performer, turn.card.level);
 
     const winnerName = winner?.name || 'Someone';
     io.to(code).emit('toast', { msg: `🏆 ${winnerName} won the duel!` });
@@ -1250,6 +1363,10 @@ io.on('connection', (socket) => {
     if (!(room.enabledPowerups || []).includes(powerupId)) {
       return cb && cb({ ok: false, error: 'Powerup not enabled' });
     }
+    // Keep the game moving: buying only BETWEEN your turns; on your turn you activate.
+    if (room.currentTurn?.performerId === socket.id) {
+      return cb && cb({ ok: false, error: "It's your turn — you can activate power-ups, not buy them" });
+    }
     if (player.coins < cost) return cb && cb({ ok: false, error: 'Not enough coins' });
 
     player.coins -= cost;
@@ -1289,47 +1406,51 @@ io.on('connection', (socket) => {
     }
 
     if (powerupId === 'force_swap') {
+      // Deal your card to another player: they perform it and earn the coins,
+      // you keep the XP. Also the escape hatch when your immunity procs.
       if (turn?.performerId !== socket.id) return cb && cb({ ok: false, error: 'Not your turn' });
-      if (!turn?.targetId) return cb && cb({ ok: false, error: 'No current target' });
-      // Swap only to another VALID target for this card (limits/orientation/genitals safe).
-      const alternatives = (turn.validTargetIds || [])
-        .filter(id => id !== turn.targetId && room.players[id] && room.players[id].connected !== false);
-      if (alternatives.length === 0) return cb && cb({ ok: false, error: 'No alternative target available' });
-      const newTarget = alternatives[Math.floor(Math.random() * alternatives.length)];
-      turn.targetId = newTarget;
-      if (turn.attribution) turn.attribution.targetId = newTarget;
+      if (turn?.phase !== 'showing') return cb && cb({ ok: false, error: 'Only on the card screen' });
+      if (turn.dealtToId) return cb && cb({ ok: false, error: 'Card already dealt' });
+      if (turn.card?.timerMode) return cb && cb({ ok: false, error: 'Timed cards cannot be dealt' });
+      if (isClothingRemovalCard(turn.card)) return cb && cb({ ok: false, error: 'Clothing cards cannot be dealt' });
+      const dealTarget = room.players[puTargetId];
+      if (!dealTarget || dealTarget.connected === false || dealTarget.occupied) {
+        return cb && cb({ ok: false, error: 'Target not available' });
+      }
+      if (puTargetId === socket.id || puTargetId === turn.targetId) {
+        return cb && cb({ ok: false, error: 'Pick a different player' });
+      }
+      if (!canPerformCard(turn.card, dealTarget)) {
+        return cb && cb({ ok: false, error: `Card conflicts with ${dealTarget.name}'s limits` });
+      }
+      turn.dealtToId   = puTargetId;
+      turn.immuneProc  = false;   // dealing resolves the immunity proc
+      turn.attribution = { type: 'dealt', performerId: socket.id, executorId: puTargetId };
       player.activePowerups.splice(idx, 1);
       cb && cb({ ok: true });
+      io.to(code).emit('toast', { msg: `🔀 ${player.name} dealt the card to ${dealTarget.name}!` });
       io.to(code).emit('room-state', roomPublicState(room));
       return;
     }
 
     if (powerupId === 'double_xp') {
-      if (turn?.performerId !== socket.id) return cb && cb({ ok: false, error: 'Not your turn' });
-      turn.doubleXp = true;
+      // Buff: 2× XP for your next 3 turns (counting the current one if active).
+      player.doubleXpRounds = 3;
       player.activePowerups.splice(idx, 1);
-      cb && cb({ ok: true });
+      cb && cb({ ok: true, rounds: 3 });
       io.to(code).emit('room-state', roomPublicState(room));
       return;
     }
 
     if (powerupId === 'insight') {
-      if (turn?.performerId !== socket.id) return cb && cb({ ok: false, error: 'Not your turn' });
-      if (turn?.phase !== 'choosing') return cb && cb({ ok: false, error: 'Insight only works during choosing phase' });
-      // Trial draw to reveal dare type — use full candidate pool (same as pick-truth-dare)
-      const trialCandidates = connectedCandidates(room, socket.id);
-      const trialDuel = (trialCandidates.length > 0 && Math.random() < 0.25)
-        ? selectCard(getRoomCards(room), 'duel', player, trialCandidates, player.currentLevel || 1, player.usedCardIds, { rouletteMode: 'off' })
-        : { card: null };
-      if (trialDuel.card) {
-        turn.insightType = 'duel';
-      } else {
-        const trialDare = selectCard(getRoomCards(room), 'dare', player, trialCandidates, player.currentLevel || 1, player.usedCardIds, { rouletteMode: 'off' });
-        turn.insightType = trialDare.card ? 'dare' : 'truth';
+      // Pre-play only: arms before your turn; on your turn you choose truth/dare/duel.
+      if (turn?.performerId === socket.id) {
+        return cb && cb({ ok: false, error: 'Play Insight BEFORE your turn — it arms for your next one' });
       }
-      turn.insightRevealed = true;
+      if (player.insightPending) return cb && cb({ ok: false, error: 'Insight already armed' });
+      player.insightPending = true;
       player.activePowerups.splice(idx, 1);
-      cb && cb({ ok: true, insightType: turn.insightType });
+      cb && cb({ ok: true });
       io.to(code).emit('room-state', roomPublicState(room));
       return;
     }
@@ -1338,9 +1459,18 @@ io.on('connection', (socket) => {
       const target = room.players[puTargetId];
       if (!target) return cb && cb({ ok: false, error: 'Target not found' });
       if (puTargetId === socket.id) return cb && cb({ ok: false, error: 'Cannot sabotage yourself' });
-      target.immunity = Math.max(0, target.immunity - 0.05);
+      target.immunitySuppressed = 5;   // immunity forced to 0 for their next 5 turns
       player.activePowerups.splice(idx, 1);
       cb && cb({ ok: true });
+      io.to(code).emit('room-state', roomPublicState(room));
+      return;
+    }
+
+    if (powerupId === 'share') {
+      // Stone: +5% chance (stackable) that a second player must join your card.
+      player.shareChance = Math.min(1, Math.round(((player.shareChance || 0) + 0.05) * 100) / 100);
+      player.activePowerups.splice(idx, 1);
+      cb && cb({ ok: true, shareChance: player.shareChance });
       io.to(code).emit('room-state', roomPublicState(room));
       return;
     }
@@ -1351,14 +1481,6 @@ io.on('connection', (socket) => {
         return cb && cb({ ok: false, error: 'Auto-win only usable during a duel' });
       }
       turn.duelAutoWinnerId = socket.id;
-      player.activePowerups.splice(idx, 1);
-      cb && cb({ ok: true });
-      io.to(code).emit('room-state', roomPublicState(room));
-      return;
-    }
-
-    if (powerupId === 'cooldown_reset') {
-      player.usedCardIds = new Set();
       player.activePowerups.splice(idx, 1);
       cb && cb({ ok: true });
       io.to(code).emit('room-state', roomPublicState(room));
@@ -1387,8 +1509,9 @@ io.on('connection', (socket) => {
       targetId: turn.targetId || null,
       card: turn.card,
       attribution: turn.attribution,
-      doubleXp: turn.doubleXp || false,
+      doubleXp: turn.doubleXp || (performer.doubleXpRounds || 0) > 0,
     };
+    if ((performer.doubleXpRounds || 0) > 0) performer.doubleXpRounds--;
     room.backgroundActivities.push(activity);
 
     performer.occupied = true;
@@ -1428,11 +1551,7 @@ io.on('connection', (socket) => {
       for (const { id, coins } of coinRecipients) {
         if (room.players[id]) room.players[id].coins += coins;
       }
-      const lvl = activity.card.level;
-      performer.daresCompletedPerLevel[lvl] = (performer.daresCompletedPerLevel[lvl] || 0) + 1;
-      if (performer.daresCompletedPerLevel[lvl] >= 3 && !performer.clearedLevels.includes(lvl)) {
-        performer.clearedLevels.push(lvl);
-      }
+      trackLevelClear(performer, activity.card.level);
       performer.occupied = false;
       performer.backgroundDare = null;
       cb && cb({ ok: true, xpEarned });
@@ -1584,16 +1703,6 @@ app.get('/qr/:code', async (req, res) => {
   } catch (e) {
     res.status(500).send('QR error');
   }
-});
-
-app.get('/tags', (req, res) => res.json(ALL_TAGS));
-
-// ─── Language packs ────────────────────────────────────────────────────────────
-const LANG_DIR = path.join(__dirname, 'data', 'lang');
-app.get('/lang/:lang.json', (req, res) => {
-  const file = path.join(LANG_DIR, `${req.params.lang}.json`);
-  if (!fs.existsSync(file)) return res.status(404).json({});
-  res.sendFile(file);
 });
 
 // ─── Start ────────────────────────────────────────────────────────────────────

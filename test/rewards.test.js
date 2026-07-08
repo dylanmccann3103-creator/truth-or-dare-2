@@ -132,3 +132,31 @@ test('calcRewards: doubleXp doubles XP but leaves coins unchanged', () => {
   assert.equal(doubledXp, normalXp * 2, 'XP should be doubled');
   assert.equal(doubledCoins[0].coins, normalCoins[0].coins, 'coins must not be affected by doubleXp');
 });
+
+// ─── calcRewards — dealt (force_swap deal-card) ───────────────────────────────
+test('calcRewards dealt: executor gets the coins, XP stays base for performer', () => {
+  const c = { level: 4, difficulty: 2 };
+  const { xpEarned, coinRecipients } = calcRewards(
+    c, { type: 'dealt', performerId: 'alice', executorId: 'bob' }, 'schaars');
+  assert.equal(xpEarned, 8, 'XP unchanged (belongs to turn-holder)');
+  assert.deepEqual(coinRecipients, [{ id: 'bob', coins: 8 }], 'coins go to the executor only');
+});
+
+// ─── calcRewards — shared (share stone) ───────────────────────────────────────
+test('calcRewards shared: performer gets DOUBLE XP, both players full coins', () => {
+  const c = { level: 3, difficulty: 2 };
+  const { xpEarned, coinRecipients } = calcRewards(
+    c, { type: 'shared', performerId: 'alice', sharedWithId: 'bob' }, 'schaars');
+  assert.equal(xpEarned, 12, 'share doubles the XP (3×2×2)');
+  assert.deepEqual(coinRecipients, [
+    { id: 'alice', coins: 6 },
+    { id: 'bob',   coins: 6 },
+  ], 'both performers get the full coin amount');
+});
+
+test('calcRewards shared + double_xp: multipliers stack (2× share × 2× powerup)', () => {
+  const c = { level: 2, difficulty: 1 };
+  const { xpEarned } = calcRewards(
+    c, { type: 'shared', performerId: 'a', sharedWithId: 'b' }, 'schaars', true);
+  assert.equal(xpEarned, 8, '2×1 base → ×2 share → ×2 double_xp = 8');
+});

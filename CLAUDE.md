@@ -70,8 +70,11 @@ staat de canonieke vorm.
   client en server.
 - **Pure functies waar het kan**, met `selectCard()` als belangrijkste geteste, neveneffect-vrije
   functie.
-- **UI-tekst in het Engels.** Dare-**content tweetalig**: elke card draagt NL én EN tekst
-  (`text: { nl, en }`). Speler/host kiest de weergavetaal; data bevat beide.
+- **UI-tekst in het Engels.** Dare-**content meertalig, data-gedreven**: elke card draagt ≥1 taal
+  (`text: { <taalcode>: tekst }`). De pack-maker kiest de talen; het spel detecteert welke talen
+  de actieve card-pool bevat en spelers kiezen hun weergavetaal uit die set. Ontbreekt een taal op
+  een card → fallback naar de eerste beschikbare. Geen hardcoded talenlijst, geen aparte
+  vertaalbestanden.
 - **Schema's één plek.** Wijzig je een datamodel, doe het op de canonieke plek (BUILD_SPEC §2) en
   niet ad hoc verspreid.
 
@@ -161,16 +164,21 @@ haal je het level dus precies in 3 dares; krijg je drie 1-pointers, dan heb je p
 > **moeten getuned worden via playtest**. Wijzig ze hier in CLAUDE.md, niet ad hoc in code.
 
 ### §7.3 Power-ups (kosten in coins) — host togglet welke actief zijn
+> **Koopregel:** kopen kan alléén als het NIET je beurt is (pre-buy). Tijdens je beurt kun je
+> gekochte power-ups alleen activeren. Houdt het spel op tempo.
+
 | Power-up | Kosten | Effect |
 |----------|-------:|--------|
-| Skip | 8 | sla huidige dare over |
-| Immunity stone | 12 | +2% auto-immuniteit |
-| Force swap | 10 | wissel doelwit |
-| Double XP | 6 | dubbele XP deze beurt |
-| Insight | 4 | preview dare-type |
-| Sabotage | 15 | verlaag immuniteit van ander |
-| Auto-win duel | 20 | win duel automatisch |
-| Cooldown reset | 7 | reset cooldown |
+| Skip | 8 | sla huidige dare over (geen rewards) |
+| Immunity stone | 12 | +2% auto-immuniteit (stapelbaar). Bij proc: card wordt wél getoond — speler mag 'm doen, passen, of dealen |
+| Deal card (force swap) | 10 | deel je card uit aan een andere speler: die voert uit en krijgt de coins, jij houdt de XP. Ook de uitweg bij een immunity-proc. Server checkt limits/gender/body parts van de ontvanger; timed & clothing cards niet dealbaar |
+| Double XP | 6 | 2× XP voor je volgende 3 beurten |
+| Insight | 10 | speel VÓÓR je beurt; op je beurt kies je zelf **truth / dare / duel** (geen verrassings-duel) |
+| Sabotage | 30 | immuniteit van doelwit = 0 voor diens volgende 5 beurten |
+| Auto-win duel | 20 | win je volgende duel automatisch (eenmalig) |
+| Share stone | 12 | +5% kans (stapelbaar) dat een tweede speler je truth/dare óók moet doen — actieve speler 2× XP, beiden volle coins. Partner-keuze respecteert hard limits |
+
+*(Cooldown reset is geschrapt. Share-prijs 12 = startpunt, tunen via playtest.)*
 
 ### §7.4 Limit-tags (hard block) — *English v1-lijst, werkend; definitieve review na build*
 `general · flirty · clothing · body · physical · feet · kissing · speaking · oral · intimate · explicit · anal · bondage · toy · public · exposure`
@@ -252,6 +260,14 @@ gefilterde card van dat type/level → 4. tweede persoon bepaald indien card dat
 - **`genderRequired`: array of `null`.** `null`/afwezig = iedereen. Anders een array van toegestane
   performer-genders. Geen `'any'`-sentinel-string meer. Match:
   `!card.genderRequired || card.genderRequired.includes(performer.gender) || performer.availableForAllCombos`.
+- **`targetGenderRequired`: array of `null`** — zelfde regels als `genderRequired` maar voor de
+  **target** (themapacks: "make out with one of the femboys"). Alleen zinvol met `targetRequired`;
+  wildcard (`prefer_not_to_say`) en `availableForAllCombos` gelden ook hier.
+- **Clothing-tokens:** `{{c}}`/`{{ct}}` = random auto-pick (performer/target). `{{c:SLOT}}`/`{{ct:SLOT}}`
+  = auto-pick uit één slot (`head/neck/jacket/body/underwear/legs/foot_left/foot_right`), `feet` =
+  béide voeten tegelijk ("doe beide sokken uit" — serveert alleen als beide voeten nog iets aanhebben).
+  Tokens renderen altijd de **exacte item-tekst** van de speler ("hemd"), nooit het slot-label.
+  `{{sp}}` = naam van de target (client-side gerenderd).
 - **`usedCardIds` per speler, niet per room.** Elke speler kan zo alle 72 cards (− limits) krijgen.
   Pool leeg? → recyclen + note tonen: *"Je hebt alle kaarten gehad — verzin gerust je eigen
   truth/dare."*
@@ -317,8 +333,8 @@ Nog open:
    pas vast na playtest.
 3. **Finale limit-tags lijst** — §7.4 English v1-lijst is werkend; review samen met content ná build.
 
-**Reeds beslist** (niet meer vragen): `levelUnlock = 'both'` · dare-content tweetalig (NL+EN,
-`text:{nl,en}`) · economy `gemiddeld ×2 / overvloedig ×4` · XP = `level×difficulty`, unlock = `N×6`
+**Reeds beslist** (niet meer vragen): `levelUnlock = 'both'` · dare-content meertalig en
+data-gedreven (`text:{<taalcode>:tekst}`, ≥1 taal per card; talen gedetecteerd uit de card-pool) · economy `gemiddeld ×2 / overvloedig ×4` · XP = `level×difficulty`, unlock = `N×6`
 (§7.2) · coins = `max(3, level×difficulty×economy)` · difficulty 1–3 · `genderRequired` = array|null ·
 `selectCard` filtert op `type` · `usedCardIds` per speler + recycle-met-note · preferences = zachte
 weging · `host`-veld niet hernoemen · level 10 = "Extreme" met waarschuwing · level 7 = `intimate`
