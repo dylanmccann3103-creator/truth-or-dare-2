@@ -114,7 +114,7 @@ Extra card packs (e.g. *His & Her*) can be downloaded and activated from the Pac
 ## Extending the game
 
 - **Add cards:** use the editor at `/editor`, or edit `data/dares.json` directly
-- **Add a language:** drop a file at `data/lang/<code>.json` mapping card `id → translated text`
+- **Add a language:** author card text in that language in the editor (`text.<code>`) — the in-game language picker updates automatically from the card pool
 - **Add a card pack:** add an entry to `public/packages/index.json` and a matching JSON file
 
 ---

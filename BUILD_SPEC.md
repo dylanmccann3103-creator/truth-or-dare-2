@@ -36,15 +36,18 @@
 ### Card schema (v2)
 ```js
 {
-  id, type: 'truth'|'dare',
+  id, type: 'truth'|'dare'|'duel',
   level: 1–10, difficulty: 1–3,
-  text: { en, nl },
-  tags: [...],                    // limit-tag overlap = hard block
-  genderRequired: null | [...],   // null = anyone
-  bodyTypeRelevant: bool,
-  bodyTypeRequired: null|'penis'|'vagina',
+  text: { <langcode>: string, ... },     // ≥1 language, data-driven (CLAUDE.md §4)
+  tags: [...],                           // limit-tag overlap = hard block
+  genderRequired: null | [...],          // performer gender(s); null = anyone; free strings
+  targetGenderRequired: null | [...],    // target gender(s); only meaningful with targetRequired
+  performerGenitals: null | [...],       // body parts the performer must have (OR); null = anyone
+  targetGenitals: null | [...],          // body parts the target must have (OR)
   orientationMatters: bool,
   targetRequired: bool,
+  timerMode: null|'duration'|'speed', tiers: [...],  // timed cards only
+  // NB: availableForAllCombos is a PLAYER property (setup), not a card field (§7.6 CLAUDE.md)
 }
 ```
 

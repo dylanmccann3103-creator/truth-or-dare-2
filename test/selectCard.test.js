@@ -5,9 +5,9 @@ const assert = require('node:assert/strict');
 const { selectCard } = require('../lib/selectCard');
 const {
   calcRewards, applyImmunity, POWERUP_COSTS,
-  GENITAL_VOCAB, GENDER_WILDCARD, mergeGenders,
+  GENDER_WILDCARD,
   clothingCategory, stillOnItems, autoPickableItems, pickClothingItem,
-  isClothingRemovalCard, clothingTokenKind, renderTokens, selectTarget,
+  isClothingRemovalCard, clothingTokenKind, clothingTokenSlot, renderTokens, selectTarget,
 } = require('../lib/gameHelpers');
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -161,7 +161,10 @@ test('breasts and anus are valid genital options (no "mouth" — oral is a tag)'
   const performer = player({ genitals: ['breasts', 'vagina'] });
   const { card: result } = selectCard(cards, 'dare', performer, null, 3, emptySet);
   assert.notEqual(result, null, 'breasts should work as a valid genital filter value');
-  assert.ok(!GENITAL_VOCAB.includes('mouth'), 'mouth must NOT be part of the genital vocabulary');
+  // "mouth" is deliberately not a body part — a card gated on it must never serve
+  const mouthCards = [card({ id: 'm1', performerGenitals: ['mouth'], tags: [], level: 3 })];
+  const { card: mouthResult } = selectCard(mouthCards, 'dare', performer, null, 3, emptySet);
+  assert.equal(mouthResult, null, 'mouth must NOT act as a genital vocabulary value');
 });
 
 // ─── Test 9: Type filter — truth request never returns a dare ─────────────────
@@ -368,14 +371,6 @@ test('custom (pack) gender matches a card requiring that custom gender — no ha
   assert.ok(result, 'filter must match arbitrary gender strings, not just male/female');
 });
 
-test('mergeGenders adds pack genders and de-dupes by id', () => {
-  const base = [{ id: 'male', label: 'Male' }, { id: 'female', label: 'Female' }];
-  const merged = mergeGenders(base, [{ id: 'female', label: 'Dup' }, { id: 'femboy', label: 'Femboy' }]);
-  assert.equal(merged.length, 3, 'duplicate ids are not added twice');
-  assert.ok(merged.some(g => g.id === 'femboy'), 'new pack gender is merged in');
-  assert.equal(merged.find(g => g.id === 'female').label, 'Female', 'existing gender keeps its original label');
-});
-
 // ─── Candidate-target array model ─────────────────────────────────────────────
 test('targetRequired card passes when AT LEAST ONE candidate is valid', () => {
   const cards = [card({ id: 'c1', targetRequired: true, tags: ['feet'], level: 3 })];
@@ -535,4 +530,77 @@ test('pickClothingItem returns null on empty list and an item otherwise', () => 
   assert.equal(pickClothingItem([]), null);
   const items = [{ key: 'head_hat', value: 'hat', removed: false }];
   assert.equal(pickClothingItem(items, () => 0).key, 'head_hat');
+});
+
+// ─── Target gender matching (targetGenderRequired) ────────────────────────────
+test('targetGenderRequired: card blocked when NO candidate has the required gender', () => {
+  const cards = [card({ id: 'c1', targetRequired: true, targetGenderRequired: ['femboy'], tags: [] })];
+  const performer = player({ id: 'pa' });
+  const cands = [player({ id: 'b1', gender: 'male' }), player({ id: 'b2', gender: 'female' })];
+  const { card: result } = selectCard(cards, 'dare', performer, cands, 3, emptySet);
+  assert.equal(result, null, 'no femboy in the pool → card must not serve');
+});
+
+test('targetGenderRequired: only matching candidates become valid targets', () => {
+  const cards = [card({ id: 'c1', targetRequired: true, targetGenderRequired: ['femboy'], tags: [] })];
+  const performer = player({ id: 'pa' });
+  const cands = [player({ id: 'nope', gender: 'male' }), player({ id: 'yes', gender: 'femboy' })];
+  const { card: result, validTargets } = selectCard(cards, 'dare', performer, cands, 3, emptySet);
+  assert.ok(result, 'card serves because one candidate matches');
+  assert.deepEqual(validTargets.map(t => t.id), ['yes'], 'only the femboy is a valid target');
+});
+
+test('targetGenderRequired: prefer_not_to_say target matches any gendered card (wildcard)', () => {
+  const cards = [card({ id: 'c1', targetRequired: true, targetGenderRequired: ['female'], tags: [] })];
+  const performer = player({ id: 'pa' });
+  const cands = [player({ id: 'w', gender: 'prefer_not_to_say' })];
+  const { card: result } = selectCard(cards, 'dare', performer, cands, 3, emptySet);
+  assert.ok(result, 'wildcard gender must never be excluded from gendered targeting');
+});
+
+test('targetGenderRequired: availableForAllCombos target matches despite gender mismatch', () => {
+  const cards = [card({ id: 'c1', targetRequired: true, targetGenderRequired: ['female'], tags: [] })];
+  const performer = player({ id: 'pa' });
+  const cands = [player({ id: 'a', gender: 'male', availableForAllCombos: true })];
+  const { card: result } = selectCard(cards, 'dare', performer, cands, 3, emptySet);
+  assert.ok(result, 'all-combos override applies to target gender too');
+});
+
+// ─── Slot-scoped clothing tokens ({{c:slot}} / {{ct:slot}} / feet) ────────────
+const legsItem  = { key: 'legs_jeans',      label: '👖 Legs',       value: 'jeans',      removed: false };
+const bodyItem  = { key: 'body_hemd',       label: '👕 Body',       value: 'hemd',       removed: false };
+const sockL     = { key: 'foot_left_socks', label: '🧦 Left foot',  value: 'left sock',  removed: false };
+const sockR     = { key: 'foot_right_socks',label: '🧦 Right foot', value: 'right sock', removed: false };
+
+test('{{c:legs}} card only serves when the performer still has a legs item', () => {
+  const c = card({ id: 'c1', tags: ['clothing'], text: 'Remove your {{c:legs}}', level: 3 });
+  const withLegs    = player({ clothingItems: [legsItem, bodyItem] });
+  const withoutLegs = player({ clothingItems: [bodyItem] });
+  assert.ok(selectCard([c], 'dare', withLegs, null, 3, emptySet).card, 'has jeans → serves');
+  assert.equal(selectCard([c], 'dare', withoutLegs, null, 3, emptySet).card, null, 'no legs item → blocked');
+});
+
+test('{{c:feet}} requires BOTH feet to still have something on', () => {
+  const c = card({ id: 'c1', tags: ['clothing'], text: 'Remove both socks {{c:feet}}', level: 3 });
+  const bothSocks = player({ clothingItems: [sockL, sockR] });
+  const oneSock   = player({ clothingItems: [sockL] });
+  assert.ok(selectCard([c], 'dare', bothSocks, null, 3, emptySet).card, 'both feet covered → serves');
+  assert.equal(selectCard([c], 'dare', oneSock, null, 3, emptySet).card, null, 'one bare foot → blocked');
+});
+
+test('{{c:underwear}} still respects the underwear auto-pick level floor', () => {
+  const undies = { key: 'underwear_boxers', label: '🩲 Underwear', value: 'boxers', removed: false };
+  const low  = card({ id: 'lo', tags: ['clothing'], text: 'Off with your {{c:underwear}}', level: 3 });
+  const high = card({ id: 'hi', tags: ['clothing'], text: 'Off with your {{c:underwear}}', level: 6 });
+  const p = player({ clothingItems: [undies] });
+  assert.equal(selectCard([low], 'dare', p, null, 3, emptySet).card, null, 'below level 6 → no auto underwear');
+  assert.ok(selectCard([high], 'dare', p, null, 6, emptySet).card, 'level 6+ → allowed');
+});
+
+test('clothingTokenSlot parses slot tokens; renderTokens substitutes the exact item text', () => {
+  assert.equal(clothingTokenSlot(card({ text: 'x {{c:feet}}' })), 'feet');
+  assert.equal(clothingTokenSlot(card({ text: 'x {{ct:body}}' })), 'body');
+  assert.equal(clothingTokenSlot(card({ text: 'x {{c}}' })), null);
+  const out = renderTokens('Remove your {{c:feet}}', { cLabel: 'left sock + right sock' });
+  assert.equal(out, 'Remove your left sock + right sock', 'exact item names, not the slot label');
 });

@@ -218,13 +218,40 @@ datalist option { background: var(--surface2); color: var(--text); }
       </div>
 
       <div class="fld">
-        <div class="flbl">Text — English</div>
-        <textarea class="ftxt" id="ed-en" placeholder="English text…"></textarea>
-      </div>
-
-      <div class="fld">
-        <div class="flbl">Text — Dutch</div>
-        <textarea class="ftxt" id="ed-nl" placeholder="Nederlandse tekst…"></textarea>
+        <div class="flbl">Card Text <span style="font-weight:400;text-transform:none">— one per language, empty ones are dropped</span></div>
+        <!-- Click to insert a placeholder at the cursor -->
+        <div class="pill-row" id="ed-token-bar" style="gap:4px;margin-bottom:2px">
+          <span class="spill" onclick="insertToken('{{sp}}')" title="The target player's name. Needs 'Target required' checked.">{{sp}} target name</span>
+          <span class="spill" onclick="insertToken('{{PA}}')" title="The active player's own name.">{{PA}} own name</span>
+          <span class="spill" onclick="insertToken('{{c}}')" title="A garment of the performer, auto-picked by the game. Add the 'clothing' tag.">{{c}} own garment</span>
+          <span class="spill" onclick="insertToken('{{ct}}')" title="A garment of the target, auto-picked. Needs 'clothing' tag + target.">{{ct}} target's garment</span>
+          <select class="fsel" style="width:auto;font-size:0.75rem;padding:3px 8px"
+            title="Insert a garment from a specific spot — the card only serves if that spot still has something on. The card text shows the exact item (e.g. 'hemd')."
+            onchange="if(this.value){insertToken(this.value);this.selectedIndex=0;}">
+            <option value="">garment from spot…</option>
+            <optgroup label="Own">
+              <option value="{{c:head}}">🧢 head</option>
+              <option value="{{c:neck}}">📿 neck</option>
+              <option value="{{c:jacket}}">🧥 jacket</option>
+              <option value="{{c:body}}">👕 body</option>
+              <option value="{{c:underwear}}">🩲 underwear</option>
+              <option value="{{c:legs}}">👖 legs</option>
+              <option value="{{c:feet}}">🧦 both feet ("both socks")</option>
+            </optgroup>
+            <optgroup label="Target's">
+              <option value="{{ct:head}}">🧢 head</option>
+              <option value="{{ct:neck}}">📿 neck</option>
+              <option value="{{ct:jacket}}">🧥 jacket</option>
+              <option value="{{ct:body}}">👕 body</option>
+              <option value="{{ct:underwear}}">🩲 underwear</option>
+              <option value="{{ct:legs}}">👖 legs</option>
+              <option value="{{ct:feet}}">🧦 both feet</option>
+            </optgroup>
+          </select>
+        </div>
+        <div id="ed-texts" style="display:flex;flex-direction:column;gap:8px"></div>
+        <input class="finp" id="ed-add-lang" placeholder="Add language code (e.g. de)… Enter to add"
+          style="margin-top:6px;font-size:0.82rem" onkeydown="addTextLang(event)">
       </div>
 
       <div class="fld">
@@ -232,43 +259,60 @@ datalist option { background: var(--surface2); color: var(--text); }
         <div class="tag-editor" id="ed-tags"></div>
       </div>
 
-      <div class="fld">
-        <div class="flbl">Gender Required <span style="font-weight:400;text-transform:none">— none = anyone</span></div>
-        <div class="pill-row" id="ed-gender">
-          <div class="spill" data-v="male"       onclick="toggleGender('male',this)">Male</div>
-          <div class="spill" data-v="female"     onclick="toggleGender('female',this)">Female</div>
-          <div class="spill" data-v="non-binary" onclick="toggleGender('non-binary',this)">Non-binary</div>
-        </div>
-        <input class="finp" id="ed-gender-custom" placeholder="Custom gender (e.g. attack helicopter)… press Enter to add"
-          style="margin-top:6px;font-size:0.82rem" onkeydown="addCustomGender(event)">
-        <div id="ed-gender-chips" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px"></div>
-      </div>
-
-      <div class="fld">
-        <div class="flbl">Performer Genitals <span style="font-weight:400;text-transform:none">— none = anyone; OR logic (any one match)</span></div>
-        <div class="pill-row" id="ed-performer-genitals" style="flex-wrap:wrap">
-          <div class="spill" data-v="penis"   onclick="toggleGenitalPill('performer','penis',this)">🍆 Penis</div>
-          <div class="spill" data-v="vagina"  onclick="toggleGenitalPill('performer','vagina',this)">🌸 Vagina</div>
-          <div class="spill" data-v="breasts" onclick="toggleGenitalPill('performer','breasts',this)">🫧 Breasts</div>
-          <div class="spill" data-v="anus"    onclick="toggleGenitalPill('performer','anus',this)">🍑 Anus</div>
-        </div>
-      </div>
-
-      <div class="fld">
-        <div class="flbl">Target Genitals <span style="font-weight:400;text-transform:none">— none = anyone; OR logic</span></div>
-        <div class="pill-row" id="ed-target-genitals" style="flex-wrap:wrap">
-          <div class="spill" data-v="penis"   onclick="toggleGenitalPill('target','penis',this)">🍆 Penis</div>
-          <div class="spill" data-v="vagina"  onclick="toggleGenitalPill('target','vagina',this)">🌸 Vagina</div>
-          <div class="spill" data-v="breasts" onclick="toggleGenitalPill('target','breasts',this)">🫧 Breasts</div>
-          <div class="spill" data-v="anus"    onclick="toggleGenitalPill('target','anus',this)">🍑 Anus</div>
-        </div>
-      </div>
-
+      <!-- Target: fields only appear when the card involves a second player -->
       <div class="fld" style="gap:9px">
-        <label class="cbrow"><input type="checkbox" id="ed-orient"> <label for="ed-orient">Orientation matters</label><span class="tip" data-tip="Only show this dare to compatible orientation pairings — e.g. hide a hetero dare when both players are gay."></span></label>
-        <label class="cbrow"><input type="checkbox" id="ed-target"> <label for="ed-target">Target required</label><span class="tip" data-tip="This dare involves a second player. It won't be shown unless a valid target is available in the game."></span></label>
-        <label class="cbrow"><input type="checkbox" id="ed-avail">  <label for="ed-avail">Available for all combos</label><span class="tip" data-tip="Override gender restrictions — this dare works for any player regardless of their gender setting."></span></label>
+        <label class="cbrow"><input type="checkbox" id="ed-target" onchange="toggleTargetFields()"> <label for="ed-target">Target required — involves a second player</label><span class="tip" data-tip="This dare involves a second player ({{sp}}). It won't be shown unless a valid target is available in the game."></span></label>
       </div>
+      <div id="ed-target-fields" style="display:none;flex-direction:column;gap:12px;padding:10px;border:1px solid var(--border);border-radius:10px">
+        <div class="fld">
+          <div class="flbl">Target gender <span style="font-weight:400;text-transform:none">— for themed packs (e.g. femboy); none = anyone</span></div>
+          <div class="pill-row" id="ed-target-gender">
+            <div class="spill" data-v="male"       onclick="toggleGender('target','male',this)">Male</div>
+            <div class="spill" data-v="female"     onclick="toggleGender('target','female',this)">Female</div>
+            <div class="spill" data-v="non-binary" onclick="toggleGender('target','non-binary',this)">Non-binary</div>
+          </div>
+          <input class="finp" id="ed-target-gender-custom" placeholder="Custom gender (e.g. femboy)… press Enter to add"
+            style="margin-top:6px;font-size:0.82rem" onkeydown="addCustomGender('target',event)">
+          <div id="ed-target-gender-chips" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px"></div>
+        </div>
+        <div class="fld">
+          <div class="flbl">Target body parts <span style="font-weight:400;text-transform:none">— what the target must have; none = anyone</span></div>
+          <div class="pill-row" id="ed-target-genitals" style="flex-wrap:wrap">
+            <div class="spill" data-v="penis"   onclick="toggleGenitalPill('target','penis',this)">🍆 Penis</div>
+            <div class="spill" data-v="vagina"  onclick="toggleGenitalPill('target','vagina',this)">🌸 Vagina</div>
+            <div class="spill" data-v="breasts" onclick="toggleGenitalPill('target','breasts',this)">🫧 Breasts</div>
+            <div class="spill" data-v="anus"    onclick="toggleGenitalPill('target','anus',this)">🍑 Anus</div>
+          </div>
+        </div>
+        <label class="cbrow"><input type="checkbox" id="ed-orient"> <label for="ed-orient">Orientation matters</label><span class="tip" data-tip="Only pair players with compatible orientations — e.g. don't serve a kiss-card between a hetero man and a gay man."></span></label>
+      </div>
+
+      <!-- Performer filters: collapsed unless the card actually restricts who can do it -->
+      <details id="ed-perf-det">
+        <summary class="flbl" style="cursor:pointer;user-select:none">Performer filters <span style="font-weight:400;text-transform:none">— who may get this card; default: anyone</span></summary>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:10px">
+          <div class="fld">
+            <div class="flbl">Body parts <span style="font-weight:400;text-transform:none">— what the doer must have; none = anyone</span></div>
+            <div class="pill-row" id="ed-performer-genitals" style="flex-wrap:wrap">
+              <div class="spill" data-v="penis"   onclick="toggleGenitalPill('performer','penis',this)">🍆 Penis</div>
+              <div class="spill" data-v="vagina"  onclick="toggleGenitalPill('performer','vagina',this)">🌸 Vagina</div>
+              <div class="spill" data-v="breasts" onclick="toggleGenitalPill('performer','breasts',this)">🫧 Breasts</div>
+              <div class="spill" data-v="anus"    onclick="toggleGenitalPill('performer','anus',this)">🍑 Anus</div>
+            </div>
+          </div>
+          <div class="fld">
+            <div class="flbl">Gender <span style="font-weight:400;text-transform:none">— for themed packs (e.g. femboy); body gating goes via body parts</span></div>
+            <div class="pill-row" id="ed-gender">
+              <div class="spill" data-v="male"       onclick="toggleGender('perf','male',this)">Male</div>
+              <div class="spill" data-v="female"     onclick="toggleGender('perf','female',this)">Female</div>
+              <div class="spill" data-v="non-binary" onclick="toggleGender('perf','non-binary',this)">Non-binary</div>
+            </div>
+            <input class="finp" id="ed-gender-custom" placeholder="Custom gender (e.g. femboy)… press Enter to add"
+              style="margin-top:6px;font-size:0.82rem" onkeydown="addCustomGender('perf',event)">
+            <div id="ed-gender-chips" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px"></div>
+          </div>
+        </div>
+      </details>
 
     </div><!-- ed-body -->
 
@@ -343,7 +387,15 @@ const BUILTIN_ID = '__builtin__';
 let pkgs      = [];    // [{ id, name, active, builtin, cards[] }]
 let typeFilter = 'all';
 let editing   = null;  // { card (merged with _pkgId/_builtin), pkgId }
-let edGenders  = [];   // working copy
+let edGenders       = [];   // working copy — performer genders
+let edTargetGenders = [];   // working copy — target genders
+
+// Per-side DOM ids + working array for the two identical gender pickers
+function genderSide(side) {
+  return side === 'target'
+    ? { arr: edTargetGenders, pills: 'ed-target-gender', chips: 'ed-target-gender-chips' }
+    : { arr: edGenders,       pills: 'ed-gender',        chips: 'ed-gender-chips' };
+}
 
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 async function init() {
@@ -509,8 +561,7 @@ async function handleImport(e) {
 }
 
 function validate(c) {
-  const hasText = (typeof c.text === 'string' && c.text) ||
-                  (c.text && (typeof c.text.en === 'string' || typeof c.text.nl === 'string'));
+  const hasText = !!c && textValues(c).some(v => typeof v === 'string' && v);
   return c && typeof c.id==='string' && c.id
     && ['truth','dare','duel'].includes(c.type)
     && c.level>=1 && c.level<=10
@@ -542,9 +593,8 @@ function renderBrowser() {
   if (lvl)  cards = cards.filter(c => c.level === lvl);
   if (tag)  cards = cards.filter(c => c.tags?.includes(tag));
   if (q)    cards = cards.filter(c =>
-    c.text?.en?.toLowerCase().includes(q) ||
-    c.text?.nl?.toLowerCase().includes(q) ||
-    c.id?.toLowerCase().includes(q));
+    c.id?.toLowerCase().includes(q) ||
+    textValues(c).some(s => typeof s === 'string' && s.toLowerCase().includes(q)));
 
   document.getElementById('hdr-count').textContent = all.length + ' cards';
   const tbl = document.getElementById('card-table');
@@ -565,7 +615,7 @@ function renderBrowser() {
       <span class="badge b-lvl">L${c.level}</span>
       <span class="badge b-${c.type}">${c.type}</span>
       <div class="ddots">${dots}</div>
-      <div class="card-preview">${h((c.text?.en||'').slice(0,90))}</div>
+      <div class="card-preview">${h(((c.text?.en || textValues(c)[0]) || '').slice(0,90))}</div>
       <div class="tag-pills">${tags}</div>
       ${custom}`;
     tbl.appendChild(row);
@@ -589,6 +639,76 @@ function buildLevelPills() {
 let edPerformerGenitals = [];
 let edTargetGenitals    = [];
 
+// ─── Multi-language text fields ───────────────────────────────────────────────
+const LANG_NAMES = { nl: 'Nederlands', en: 'English', de: 'Deutsch', fr: 'Français', es: 'Español' };
+
+// All text values of a card, whether text is a plain string or a {lang: text} map.
+function textValues(c) {
+  return typeof c.text === 'string' ? [c.text] : Object.values(c.text || {});
+}
+
+function renderTextFields(textObj, ro) {
+  const langs = Object.keys(textObj);
+  document.getElementById('ed-texts').innerHTML = langs.map(l => `
+    <div>
+      <div class="flbl" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
+        <span>${l.toUpperCase()}${LANG_NAMES[l] ? ' — ' + LANG_NAMES[l] : ''}</span>
+        ${(!ro && langs.length > 1) ? `<button class="icon-btn del" onclick="removeTextLang('${l}')" title="Remove language">✕</button>` : ''}
+      </div>
+      <textarea class="ftxt" data-lang="${l}" ${ro ? 'disabled' : ''} placeholder="${l} text…">${h(textObj[l] || '')}</textarea>
+    </div>`).join('');
+  document.getElementById('ed-add-lang').disabled = !!ro;
+}
+
+function currentTexts() {
+  const out = {};
+  document.querySelectorAll('#ed-texts textarea').forEach(t => { out[t.dataset.lang] = t.value; });
+  return out;
+}
+
+function addTextLang(e) {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const code = e.target.value.trim().toLowerCase().replace(/[^a-z-]/g, '').slice(0, 8);
+  e.target.value = '';
+  if (!code) return;
+  const texts = currentTexts();
+  if (texts[code] !== undefined) return;
+  texts[code] = '';
+  renderTextFields(texts, false);
+}
+
+function removeTextLang(l) {
+  const texts = currentTexts();
+  delete texts[l];
+  renderTextFields(texts, false);
+}
+
+// ─── Token insertion (placeholder toolbar) ────────────────────────────────────
+let lastTextArea = null;
+document.getElementById('ed-texts').addEventListener('focusin', e => {
+  if (e.target.tagName === 'TEXTAREA') lastTextArea = e.target;
+});
+
+function insertToken(tok) {
+  const ta = (lastTextArea && document.contains(lastTextArea)) ? lastTextArea
+           : document.querySelector('#ed-texts textarea');
+  if (!ta || ta.disabled) return;
+  const start = ta.selectionStart ?? ta.value.length;
+  ta.setRangeText(tok, start, ta.selectionEnd ?? start, 'end');
+  ta.focus();
+  // {{sp}}/{{ct}}/{{ct:slot}} need a target — check the box for the author
+  if ((tok === '{{sp}}' || tok.startsWith('{{ct')) && !document.getElementById('ed-target').checked) {
+    document.getElementById('ed-target').checked = true;
+    toggleTargetFields();
+  }
+}
+
+function toggleTargetFields() {
+  document.getElementById('ed-target-fields').style.display =
+    document.getElementById('ed-target').checked ? 'flex' : 'none';
+}
+
 function toggleGenitalPill(side, val, el) {
   if (editing?.card?._builtin) return;
   const arr = side === 'performer' ? edPerformerGenitals : edTargetGenitals;
@@ -597,37 +717,42 @@ function toggleGenitalPill(side, val, el) {
   el.classList.toggle('on', arr.includes(val));
 }
 
-function addCustomGender(e) {
+function addCustomGender(side, e) {
   if (e.key !== 'Enter') return;
+  const s = genderSide(side);
   const val = e.target.value.trim();
-  if (!val || edGenders.includes(val)) { e.target.value = ''; return; }
-  edGenders.push(val);
+  if (!val || s.arr.includes(val)) { e.target.value = ''; return; }
+  s.arr.push(val);
   e.target.value = '';
-  renderGenderChips();
+  renderGenderChips(side);
 }
 
-function removeCustomGender(val) {
-  edGenders = edGenders.filter(g => g !== val);
-  renderGenderChips();
+function removeCustomGender(side, val) {
+  const s = genderSide(side);
+  const idx = s.arr.indexOf(val);
+  if (idx !== -1) s.arr.splice(idx, 1);
+  renderGenderChips(side);
   // Also un-highlight preset pill if it was removed
-  document.getElementById('ed-gender').querySelectorAll('.spill').forEach(p => {
-    p.classList.toggle('on', edGenders.includes(p.dataset.v));
+  document.getElementById(s.pills).querySelectorAll('.spill').forEach(p => {
+    p.classList.toggle('on', s.arr.includes(p.dataset.v));
   });
 }
 
-function renderGenderChips() {
+function renderGenderChips(side) {
+  const s = genderSide(side);
   const presets = ['male','female','non-binary'];
-  const customs = edGenders.filter(g => !presets.includes(g));
-  const chips = document.getElementById('ed-gender-chips');
+  const customs = s.arr.filter(g => !presets.includes(g));
+  const chips = document.getElementById(s.chips);
   chips.innerHTML = customs.map(g => `
     <span style="display:inline-flex;align-items:center;gap:4px;background:rgba(124,58,237,0.25);border:1px solid var(--accent2);border-radius:12px;padding:3px 10px;font-size:0.78rem;color:#fff">
-      ${h(g)} <span onclick="removeCustomGender('${h(g)}')" style="cursor:pointer;opacity:0.7">✕</span>
+      ${h(g)} <span onclick="removeCustomGender('${side}','${h(g)}')" style="cursor:pointer;opacity:0.7">✕</span>
     </span>`).join('');
 }
 
 function openEditor(card, pkgId) {
   editing              = { card, pkgId };
-  edGenders            = Array.isArray(card.genderRequired) ? [...card.genderRequired] : [];
+  edGenders            = Array.isArray(card.genderRequired)       ? [...card.genderRequired]       : [];
+  edTargetGenders      = Array.isArray(card.targetGenderRequired) ? [...card.targetGenderRequired] : [];
   edPerformerGenitals  = Array.isArray(card.performerGenitals) ? [...card.performerGenitals] : [];
   edTargetGenitals     = Array.isArray(card.targetGenitals)    ? [...card.targetGenitals]    : [];
   const ro  = !!card._builtin;
@@ -647,22 +772,25 @@ function openEditor(card, pkgId) {
   setPill('ed-level', String(card.level || 1));
   setPill('ed-diff',  String(card.difficulty || 2));
 
-  // Support both old {en,nl} object and new plain string (Dutch default)
-  const textEn = card.text?.en ?? (typeof card.text === 'string' ? card.text : '');
-  const textNl = card.text?.nl ?? (typeof card.text === 'string' ? card.text : '');
-  document.getElementById('ed-en').value = textEn;
-  document.getElementById('ed-nl').value = textNl;
+  // text is a {lang: text} map; legacy plain strings become Dutch
+  const textObj = (card.text && typeof card.text === 'object') ? { ...card.text } : { nl: card.text || '' };
+  renderTextFields(textObj, ro);
 
   renderTags(card.tags || [], ro);
 
-  document.getElementById('ed-gender').querySelectorAll('.spill').forEach(p => {
-    p.classList.toggle('on', edGenders.includes(p.dataset.v));
-    p.style.pointerEvents = ro ? 'none' : '';
-  });
-  const customInput = document.getElementById('ed-gender-custom');
-  customInput.value = '';
-  customInput.disabled = ro;
-  renderGenderChips();
+  for (const side of ['perf', 'target']) {
+    const s = genderSide(side);
+    document.getElementById(s.pills).querySelectorAll('.spill').forEach(p => {
+      p.classList.toggle('on', s.arr.includes(p.dataset.v));
+      p.style.pointerEvents = ro ? 'none' : '';
+    });
+    renderGenderChips(side);
+  }
+  for (const id of ['ed-gender-custom', 'ed-target-gender-custom']) {
+    const inp = document.getElementById(id);
+    inp.value = '';
+    inp.disabled = ro;
+  }
 
   document.getElementById('ed-performer-genitals').querySelectorAll('.spill').forEach(p => {
     p.classList.toggle('on', edPerformerGenitals.includes(p.dataset.v));
@@ -675,11 +803,15 @@ function openEditor(card, pkgId) {
 
   document.getElementById('ed-orient').checked = !!card.orientationMatters;
   document.getElementById('ed-target').checked = !!card.targetRequired;
-  document.getElementById('ed-avail').checked  = !!card.availableForAllCombos;
+  toggleTargetFields();
+  // Open performer filters only when the card actually restricts the performer
+  document.getElementById('ed-perf-det').open =
+    edGenders.length > 0 || edPerformerGenitals.length > 0;
+  document.getElementById('ed-token-bar').style.pointerEvents = ro ? 'none' : '';
+  document.getElementById('ed-token-bar').style.opacity = ro ? '.4' : '';
 
-  // Disable all inputs for built-in cards
-  ['ed-en','ed-nl'].forEach(id => document.getElementById(id).disabled = ro);
-  ['ed-orient','ed-target','ed-avail'].forEach(id => document.getElementById(id).disabled = ro);
+  // Disable all inputs for built-in cards (text fields handled in renderTextFields)
+  ['ed-orient','ed-target'].forEach(id => document.getElementById(id).disabled = ro);
   if (ro) {
     ['ed-type','ed-level','ed-diff'].forEach(id =>
       document.getElementById(id).querySelectorAll('.spill').forEach(p => p.style.pointerEvents='none'));
@@ -709,11 +841,12 @@ function getPill(group) {
   return a ? a.dataset.v : null;
 }
 
-function toggleGender(val, el) {
+function toggleGender(side, val, el) {
   if (editing?.card?._builtin) return;
-  const i = edGenders.indexOf(val);
-  if (i === -1) edGenders.push(val); else edGenders.splice(i, 1);
-  el.classList.toggle('on', edGenders.includes(val));
+  const s = genderSide(side);
+  const i = s.arr.indexOf(val);
+  if (i === -1) s.arr.push(val); else s.arr.splice(i, 1);
+  el.classList.toggle('on', s.arr.includes(val));
 }
 
 function renderTags(tags, ro) {
@@ -762,24 +895,28 @@ function saveCard() {
   const pkg   = pkgs.find(p => p.id === pkgId);
   if (!pkg) { toast('Package not found', 'danger'); return; }
 
-  const en = document.getElementById('ed-en').value.trim();
-  const nl = document.getElementById('ed-nl').value.trim();
-  if (!en && !nl) { toast('At least one language text is required', 'danger'); return; }
+  const text = {};
+  for (const [l, v] of Object.entries(currentTexts())) {
+    const t = v.trim();
+    if (t) text[l] = t;
+  }
+  if (!Object.keys(text).length) { toast('At least one language text is required', 'danger'); return; }
 
   const card = {
     id:                   editing.card.id,
     type:                 getPill('ed-type') || 'dare',
     level:                parseInt(getPill('ed-level')) || 1,
     difficulty:           parseInt(getPill('ed-diff'))  || 2,
-    text:                 { en: en || nl, nl: nl || en },
+    text,
     tags:                 currentTags(),
     genderRequired:       edGenders.length ? [...edGenders] : null,
     performerGenitals:    edPerformerGenitals.length ? [...edPerformerGenitals] : null,
-    targetGenitals:       edTargetGenitals.length    ? [...edTargetGenitals]    : null,
-    orientationMatters:   document.getElementById('ed-orient').checked,
     targetRequired:       document.getElementById('ed-target').checked,
-    availableForAllCombos:document.getElementById('ed-avail').checked,
   };
+  // Target-only fields are meaningless without a target — drop them when unchecked
+  card.targetGenderRequired = card.targetRequired && edTargetGenders.length  ? [...edTargetGenders]  : null;
+  card.targetGenitals       = card.targetRequired && edTargetGenitals.length ? [...edTargetGenitals] : null;
+  card.orientationMatters   = card.targetRequired && document.getElementById('ed-orient').checked;
 
   // If package changed, remove from old
   if (editing.pkgId !== pkgId) {
@@ -813,8 +950,8 @@ function newCard() {
     id: 'custom_' + Date.now(),
     type: 'dare', level: 1, difficulty: 2,
     text: { en: '', nl: '' }, tags: [],
-    genderRequired: null, performerGenitals: null, targetGenitals: null,
-    orientationMatters: false, targetRequired: false, availableForAllCombos: false,
+    genderRequired: null, targetGenderRequired: null, performerGenitals: null, targetGenitals: null,
+    orientationMatters: false, targetRequired: false,
     _pkgId: pkg.id, _pkgName: pkg.name, _builtin: false,
   };
   openEditor(card, pkg.id);
@@ -840,11 +977,11 @@ function doCopyCard() {
     id: newId, type: src.type, level: src.level, difficulty: src.difficulty,
     text: { ...src.text }, tags: [...(src.tags||[])],
     genderRequired:       src.genderRequired       ? [...src.genderRequired]      : null,
+    targetGenderRequired: src.targetGenderRequired ? [...src.targetGenderRequired]: null,
     performerGenitals:    src.performerGenitals    ? [...src.performerGenitals]   : null,
     targetGenitals:       src.targetGenitals       ? [...src.targetGenitals]      : null,
     orientationMatters:   !!src.orientationMatters,
     targetRequired:       !!src.targetRequired,
-    availableForAllCombos:!!src.availableForAllCombos,
   };
   pkg.cards.push(copy);
   savePkgs(); closeModal('copy-pkg-modal'); renderSidebar();

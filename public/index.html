@@ -165,38 +165,6 @@ input:focus { border-color: var(--accent); }
 input::placeholder { color: #7a6b8a; }
 
 /* ─── Tag pills ────────────────────────────────────────────────────── */
-.tag-grid {
-  display: flex; flex-wrap: wrap; gap: 8px;
-  margin-top: 8px;
-}
-.tag-pill {
-  padding: 6px 14px;
-  border-radius: 20px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-  border: 2px solid transparent;
-  background: rgba(255,255,255,0.07);
-  color: #c4b8d8;
-  transition: all 0.18s;
-  user-select: none;
-}
-.tag-pill.selected-pref {
-  background: rgba(124,58,237,0.25);
-  border-color: var(--accent2);
-  color: #fff;
-}
-.tag-pill.selected-soft {
-  background: rgba(245,158,11,0.2);
-  border-color: var(--gold);
-  color: #fcd34d;
-}
-.tag-pill.selected-limit {
-  background: rgba(239,68,68,0.2);
-  border-color: var(--danger);
-  color: #fca5a5;
-}
-
 /* ─── Clothing items ───────────────────────────────────────────────── */
 .clothing-slot { margin-bottom: 12px; }
 .clothing-slot-label {
@@ -212,6 +180,18 @@ input::placeholder { color: #7a6b8a; }
 }
 .clothing-other-input:focus { border-color: var(--accent2); outline: none; }
 .clothing-other-input::placeholder { color: #5a4a6a; }
+
+/* Shop nudge: pulse when a new turn starts and the buy window is open */
+@keyframes shopNudge {
+  0%, 100% { transform: scale(1); box-shadow: none; }
+  50%      { transform: scale(1.22); box-shadow: 0 0 14px rgba(255,90,31,.75); }
+}
+.hud-shop-btn.nudge { animation: shopNudge .55s ease 3; }
+
+/* ─── Setup wizard step transitions ──────────────────────────────── */
+@keyframes setupSlide     { from { opacity:0; transform:translateX(28px);  } to { opacity:1; transform:translateX(0); } }
+@keyframes setupSlideBack { from { opacity:0; transform:translateX(-28px); } to { opacity:1; transform:translateX(0); } }
+@keyframes setupSweep     { 0% { background-position:-160% 0; } 100% { background-position:260% 0; } }
 
 /* ─── Player list ──────────────────────────────────────────────────── */
 .player-list { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 480px; }
@@ -560,6 +540,12 @@ input::placeholder { color: #7a6b8a; }
   font-size: 0.82rem; font-weight: 700;
 }
 #xp-hud.visible { display: flex; }
+/* Collapsed HUD: hide everything except the reopen chevron */
+#xp-hud.collapsed > *:not(#hud-collapse-btn) { display: none !important; }
+#hud-collapse-btn {
+  background: none; border: none; color: #9b89b4; cursor: pointer;
+  font-size: 0.9rem; padding: 0 4px; line-height: 1;
+}
 .hud-item { display: flex; align-items: center; gap: 5px; }
 .hud-xp-bar {
   width: 80px; height: 5px;
@@ -878,8 +864,13 @@ input::placeholder { color: #7a6b8a; }
   <div class="hud-item">🪙 <span id="hud-coins">0</span></div>
   <div class="hud-item">Lvl <span id="hud-level">1</span></div>
   <div class="hud-item">🅿️ <div class="hud-slots" id="hud-slots"></div></div>
+  <div class="hud-item" id="hud-wardrobe" onclick="toggleWardrobePanel()" style="cursor:pointer" title="What you're still wearing">👗 <span id="hud-wardrobe-count">0</span></div>
   <div class="hud-item" id="hud-powerups" style="gap:3px"></div>
   <button class="hud-shop-btn" id="hud-shop-btn" onclick="openShop()" style="display:none">🛒 Shop</button>
+  <button id="hud-collapse-btn" onclick="toggleHudCollapsed()" title="Hide / show HUD">⌄</button>
+</div>
+<!-- Wardrobe infographic: what am I still wearing? (tap 👗 in the HUD) -->
+<div id="hud-wardrobe-panel" style="display:none;position:fixed;top:52px;right:10px;z-index:250;background:rgba(19,16,30,.97);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px 16px;font-size:.82rem;line-height:1.9;max-width:260px;box-shadow:0 8px 24px rgba(0,0,0,.5)">
 </div>
 
 <!-- Age Gate -->
@@ -1003,12 +994,29 @@ input::placeholder { color: #7a6b8a; }
 ═══════════════════════════════════════════════════════════════════ -->
 <div id="screen-setup" class="screen" style="flex-direction:column;padding:0;">
 
-  <!-- Tab bar -->
-  <div id="setup-tab-bar" style="display:flex;border-bottom:1px solid rgba(255,255,255,.08);flex:none;background:rgba(0,0,0,.18);">
-    <div class="setup-tab active" data-tab="0" data-accent="#ff5a1f" onclick="switchSetupTab(0)" style="flex:1;display:flex;align-items:center;justify-content:center;padding:13px 0 11px;cursor:pointer;font-size:1.3rem;border-bottom:2.5px solid #ff5a1f;opacity:1;transition:all .2s ease;">👤</div>
-    <div class="setup-tab" data-tab="1" data-accent="#7c3aed" onclick="switchSetupTab(1)" style="flex:1;display:flex;align-items:center;justify-content:center;padding:13px 0 11px;cursor:pointer;font-size:1.3rem;border-bottom:2.5px solid transparent;opacity:0.38;transition:all .2s ease;">👕</div>
-    <div class="setup-tab" data-tab="2" data-accent="#c026d3" onclick="switchSetupTab(2)" style="flex:1;display:flex;align-items:center;justify-content:center;padding:13px 0 11px;cursor:pointer;font-size:1.3rem;border-bottom:2.5px solid transparent;opacity:0.38;transition:all .2s ease;">🍆</div>
-    <div class="setup-tab" data-tab="3" data-accent="#ef4444" onclick="switchSetupTab(3)" style="flex:1;display:flex;align-items:center;justify-content:center;padding:13px 0 11px;cursor:pointer;font-size:1.3rem;border-bottom:2.5px solid transparent;opacity:0.38;transition:all .2s ease;">🛑</div>
+  <!-- Wizard header: back + step title -->
+  <div style="flex:none;display:flex;align-items:center;gap:12px;padding:14px 20px 8px;">
+    <button id="setup-back-hdr" onclick="setupBack()" style="width:36px;height:36px;border-radius:999px;border:none;background:rgba(255,255,255,.07);color:#c4b8d8;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;opacity:.3;pointer-events:none;transition:opacity .2s;">←</button>
+    <div style="flex:1;">
+      <div id="setup-step-label" style="font:700 11px/1 'Space Grotesk',monospace;letter-spacing:.16em;text-transform:uppercase;color:#7a6b8a;"></div>
+      <div id="setup-step-title" style="font:800 1.25rem/1.1 'Bricolage Grotesque',sans-serif;color:#f0eaf8;letter-spacing:-.01em;margin-top:2px;"></div>
+    </div>
+  </div>
+
+  <!-- Wizard progress -->
+  <div style="flex:none;padding:0 20px 12px;">
+    <div style="height:3px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden;">
+      <div id="setup-progress-fill" style="height:100%;border-radius:99px;background:linear-gradient(90deg,#ff5a1f,#c026d3);transition:width .4s ease;width:25%;"></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin-top:6px;">
+      <div style="display:flex;gap:6px;">
+        <div id="setup-dot-0" style="width:6px;height:6px;border-radius:50%;background:#ff5a1f;transition:background .3s;"></div>
+        <div id="setup-dot-1" style="width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.15);transition:background .3s;"></div>
+        <div id="setup-dot-2" style="width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.15);transition:background .3s;"></div>
+        <div id="setup-dot-3" style="width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.15);transition:background .3s;"></div>
+      </div>
+      <div id="setup-step-counter" style="font:700 11px/1 'Space Grotesk',monospace;color:#7a6b8a;"></div>
+    </div>
   </div>
 
   <!-- Tab 0: Profile -->
@@ -1027,10 +1035,8 @@ input::placeholder { color: #7a6b8a; }
     </div>
     <div>
       <div style="font:700 .68rem/1 'Space Grotesk',monospace;letter-spacing:.12em;text-transform:uppercase;color:#9b89b4;margin-bottom:8px;">Language</div>
-      <div class="pill-row" id="setup-language-row">
-        <div class="pill-select active" data-val="nl" onclick="selectPill('language','nl',this)">🇳🇱 Nederlands</div>
-        <div class="pill-select"        data-val="en" onclick="selectPill('language','en',this)">🇬🇧 English</div>
-      </div>
+      <!-- Pills rendered from the languages actually present in the room's card pool -->
+      <div class="pill-row" id="setup-language-row" style="flex-wrap:wrap;"></div>
     </div>
   </div>
 
@@ -1080,32 +1086,35 @@ input::placeholder { color: #7a6b8a; }
     </div>
   </div>
 
-  <!-- Tab 3: Limits -->
-  <div id="setup-tab-3" class="setup-tab-panel" style="display:none;flex-direction:column;gap:16px;flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:16px 22px;">
+  <!-- Tab 3: Limits — ONE grid, tap cycles neutral → like → soft → hard → off -->
+  <div id="setup-tab-3" class="setup-tab-panel" style="display:none;flex-direction:column;gap:14px;flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:16px 22px;">
     <div>
-      <div style="font:700 .68rem/1 'Space Grotesk',monospace;letter-spacing:.12em;text-transform:uppercase;color:#c9b6ff;margin-bottom:4px;">✨ Preferences</div>
-      <p style="font:500 .68rem/1.3 'Instrument Sans',sans-serif;color:#7a6b8a;margin:0 0 8px;">What do you enjoy? Multi-select.</p>
-      <div id="pref-tags" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
-    </div>
-    <div>
-      <div style="font:700 .68rem/1 'Space Grotesk',monospace;letter-spacing:.10em;text-transform:uppercase;color:#fcd34d;margin-bottom:3px;">⚠️ Soft limits</div>
-      <p style="font:500 .68rem/1.3 'Instrument Sans',sans-serif;color:#7a6b8a;margin:0 0 8px;">Tap to mark — shows "Respin ↑" option.</p>
-      <div id="soft-limit-tags" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
-    </div>
-    <div>
-      <div style="font:700 .68rem/1 'Space Grotesk',monospace;letter-spacing:.10em;text-transform:uppercase;color:#f87171;margin-bottom:3px;">🔒 Hard limits</div>
-      <p style="font:500 .68rem/1.3 'Instrument Sans',sans-serif;color:#7a6b8a;margin:0 0 8px;">Completely blocked — never shown to you.</p>
-      <div id="limit-tags" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
-      <div style="display:flex;align-items:flex-start;gap:7px;padding:9px 12px;border-radius:10px;background:rgba(248,113,113,.07);border:1px solid rgba(248,113,113,.2);margin-top:10px;">
+      <div style="font:700 .68rem/1 'Space Grotesk',monospace;letter-spacing:.12em;text-transform:uppercase;color:#9b89b4;margin-bottom:4px;">Tap to cycle</div>
+      <p style="font:500 .68rem/1.4 'Instrument Sans',sans-serif;color:#7a6b8a;margin:0 0 10px;">One list, one read. Tap a tag to cycle through:</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;font:600 .7rem/1 'Instrument Sans',sans-serif;">
+        <span style="padding:6px 10px;border-radius:99px;background:rgba(255,255,255,.04);border:1.5px solid rgba(255,255,255,.08);color:#9b89b4;">neutral</span>
+        <span style="align-self:center;color:#5a4a6a;">→</span>
+        <span style="padding:6px 10px;border-radius:99px;background:rgba(124,58,237,.22);border:1.5px solid rgba(124,58,237,.65);color:#c9b6ff;">💜 I like this</span>
+        <span style="align-self:center;color:#5a4a6a;">→</span>
+        <span style="padding:6px 10px;border-radius:99px;background:rgba(245,158,11,.16);border:1.5px solid rgba(245,158,11,.6);color:#fcd34d;">⚠️ soft limit</span>
+        <span style="align-self:center;color:#5a4a6a;">→</span>
+        <span style="padding:6px 10px;border-radius:99px;background:rgba(248,113,113,.16);border:1.5px solid rgba(248,113,113,.6);color:#f87171;">🔒 hard limit</span>
+      </div>
+      <div id="cycle-tags" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      <div style="display:flex;align-items:flex-start;gap:7px;padding:9px 12px;border-radius:10px;background:rgba(248,113,113,.07);border:1px solid rgba(248,113,113,.2);margin-top:12px;">
         <span style="font-size:.9rem;flex:none;margin-top:1px;">🔒</span>
-        <span style="font:500 .66rem/1.4 'Instrument Sans',sans-serif;color:#9b89b4;">Your limits are stored locally and never shared with other players or the host.</span>
+        <span style="font:500 .66rem/1.4 'Instrument Sans',sans-serif;color:#9b89b4;">Soft limits show a "Respin ↑" option; hard limits are completely blocked and never shown to you. Your limits are stored locally and never shared with other players or the host.</span>
       </div>
     </div>
   </div>
 
-  <!-- Save button — always visible -->
-  <div style="padding:10px 22px 18px;flex:none;border-top:1px solid rgba(255,255,255,.06);">
-    <button class="btn btn-primary w-full" onclick="submitSetup()">Save &amp; Go to Lobby →</button>
+  <!-- Wizard footer: back + next/save -->
+  <div style="padding:12px 20px 18px;flex:none;border-top:1px solid rgba(255,255,255,.06);display:flex;gap:10px;">
+    <button id="setup-back-btn" onclick="setupBack()" style="width:46px;height:46px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#c4b8d8;font-size:1rem;cursor:pointer;flex:none;display:flex;align-items:center;justify-content:center;opacity:.3;pointer-events:none;transition:opacity .2s;">←</button>
+    <button class="btn btn-primary" style="flex:1;position:relative;overflow:hidden;" onclick="setupNext()">
+      <span id="setup-next-label" style="position:relative;z-index:1;">Next →</span>
+      <div style="position:absolute;inset:0;background:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.3) 50%,transparent 65%);background-size:200% 100%;animation:setupSweep 3s linear infinite;pointer-events:none;"></div>
+    </button>
   </div>
 
 </div>
@@ -1303,14 +1312,22 @@ input::placeholder { color: #7a6b8a; }
     <p class="text-muted">It's your turn — choose wisely.</p>
   </div>
 
-  <div class="flex-row" style="justify-content:center">
+  <div class="flex-row" id="choose-btn-row" style="justify-content:center">
     <button class="btn btn-truth" id="choose-truth-btn" onclick="pickTruthDare('truth')" style="max-width:200px">
       💬 Truth
     </button>
     <button class="btn btn-dare" id="choose-dare-btn" onclick="pickTruthDare('dare')" style="max-width:200px">
       🔥 Dare
     </button>
+    <!-- Fallback duel button (insight armed but previews not received) -->
+    <button class="btn" id="choose-duel-btn" onclick="pickTruthDare('duel')"
+      style="max-width:200px;display:none;background:linear-gradient(135deg,#b45309,#f59e0b);color:#fff;box-shadow:0 4px 20px rgba(245,158,11,0.4);">
+      ⚔️ Duel
+    </button>
   </div>
+  <!-- Insight: the three pre-drawn cards, readable — tap one to play it -->
+  <div id="choose-insight-previews" style="display:none;flex-direction:column;gap:10px;width:100%;max-width:440px;"></div>
+  <p id="choose-insight-note" class="text-muted text-center" style="display:none;font-size:.78rem;margin-top:10px;">🔮 Insight — read all three cards, tap the one you want.</p>
 
   <div class="gap-lg"></div>
   <p id="choose-waiting-msg" class="text-muted text-center" style="display:none">
@@ -1334,6 +1351,9 @@ input::placeholder { color: #7a6b8a; }
   <div id="card-roulette-notice" style="display:none;text-align:center;font-size:0.82rem;color:#fcd34d;font-weight:700">
     🎲 Roulette bump! Playing a level higher.
   </div>
+
+  <!-- Status banner: immune / dealt / shared -->
+  <div id="card-status-banner" style="display:none;text-align:center;max-width:480px;padding:9px 14px;border-radius:12px;font:600 .82rem/1.4 'Instrument Sans',sans-serif;"></div>
 
   <div id="card-reveal" class="card-reveal">
     <div class="card-type-label" id="card-type-label"></div>
@@ -1387,6 +1407,9 @@ input::placeholder { color: #7a6b8a; }
   <!-- Action buttons (performer only) -->
   <div id="card-action-wrap" class="w-full" style="display:none">
     <button class="btn btn-gold" onclick="completeDare()" id="card-done-btn">✓ Done — I completed it</button>
+
+    <!-- Immunity proc: pass without doing the card (no rewards) -->
+    <button class="btn btn-secondary" onclick="passImmune()" id="card-pass-btn" style="display:none;margin-top:8px">🛡️ Pass — I'm immune</button>
 
     <!-- Respin: only visible when softFlagged -->
     <div id="card-respin-wrap" style="display:none;margin-top:8px">
@@ -1790,7 +1813,7 @@ input::placeholder { color: #7a6b8a; }
       <input type="checkbox" id="extreme-no-warn" style="width:16px;height:16px;accent-color:#ef4444;"> Don't warn me again this session
     </label>
     <button class="btn btn-danger" style="width:100%;margin-bottom:10px" onclick="confirmExtreme()">Show the card</button>
-    <button class="btn btn-secondary" style="width:100%;font-size:.85rem" onclick="cancelExtreme()">Go back</button>
+    <button class="btn btn-secondary" style="width:100%;font-size:.85rem" onclick="confirmExtreme()">Go back</button>
   </div>
 </div>
 
@@ -1825,7 +1848,8 @@ let myOrientation = 'bi';
 let myAvailableForAllCombos = false;
 let myLanguage = 'nl';
 let myEmoji = '🦊';
-let LANG_PACK = null;
+let insightPreview = null;   // {truth, dare, duel} pre-drawn cards (private, insight only)
+let lastShopNudgeTurn = null; // last turn index the shop button pulsed for
 
 const CLOTHING_SLOTS = [
   { key: 'head',       label: '🧢 Head',       presets: ['hat', 'cap', 'beanie', 'headband'] },
@@ -1945,6 +1969,13 @@ function connectSocket() {
     handleRoomState(state);
   });
   socket.on('toast', ({ msg }) => toast(msg, 'info'));
+  // Insight: the three pre-drawn cards, sent privately to the armed performer
+  socket.on('insight-preview', (data) => {
+    insightPreview = data;
+    if (roomState?.currentTurn?.phase === 'choosing' && roomState.currentTurn.performerId === myId) {
+      buildChooseScreen(roomState);
+    }
+  });
   socket.on('disconnect', () => toast('Connection lost — reconnecting…', 'danger'));
 }
 
@@ -1959,10 +1990,7 @@ function selectPill(field, val, el) {
     if (custom) custom.value = '';
   }
   if (field === 'orientation') myOrientation = val;
-  if (field === 'language') {
-    myLanguage = val;
-    if (val !== 'nl') loadLangPack(val);
-  }
+  if (field === 'language') myLanguage = val;
 }
 
 function onCustomGender(val) {
@@ -1976,18 +2004,49 @@ function onCustomGender(val) {
 let mySetupTab = 0;
 let availableTags = [];
 
-function switchSetupTab(n) {
+const SETUP_STEP_TITLES = ['Who are you?', 'What are you wearing?', 'Your identity', 'Your limits'];
+
+function goToSetupStep(n, dir = 1) {
   mySetupTab = n;
-  document.querySelectorAll('.setup-tab').forEach(t => {
-    const active = +t.dataset.tab === n;
-    t.style.opacity = active ? '1' : '0.38';
-    t.style.borderBottomColor = active ? t.dataset.accent : 'transparent';
-    t.classList.toggle('active', active);
-  });
   document.querySelectorAll('.setup-tab-panel').forEach(p => {
     const active = +p.id.replace('setup-tab-','') === n;
     p.style.display = active ? 'flex' : 'none';
+    if (active) {
+      p.style.animation = 'none';
+      void p.offsetWidth; // restart animation
+      p.style.animation = (dir < 0 ? 'setupSlideBack' : 'setupSlide') + ' .28s ease both';
+      p.scrollTop = 0;
+    }
   });
+  document.getElementById('setup-step-label').textContent   = `Step ${n + 1} of 4`;
+  document.getElementById('setup-step-title').textContent   = SETUP_STEP_TITLES[n];
+  document.getElementById('setup-step-counter').textContent = `Step ${n + 1} of 4`;
+  document.getElementById('setup-progress-fill').style.width = ((n + 1) / 4 * 100) + '%';
+  for (let i = 0; i < 4; i++) {
+    document.getElementById('setup-dot-' + i).style.background =
+      i < n ? '#c026d3' : i === n ? '#ff5a1f' : 'rgba(255,255,255,.15)';
+  }
+  for (const id of ['setup-back-hdr', 'setup-back-btn']) {
+    const b = document.getElementById(id);
+    b.style.opacity       = n > 0 ? '1' : '0.3';
+    b.style.pointerEvents = n > 0 ? 'auto' : 'none';
+  }
+  document.getElementById('setup-next-label').textContent = n < 3 ? 'Next →' : 'Save & Go to Lobby →';
+}
+
+// Old name kept — showScreen and others call this
+function switchSetupTab(n) { goToSetupStep(n, 1); }
+
+function setupNext() {
+  if (mySetupTab === 0 && !document.getElementById('setup-name').value.trim()) {
+    return toast('Enter your name first', 'danger');
+  }
+  if (mySetupTab < 3) goToSetupStep(mySetupTab + 1, 1);
+  else submitSetup();
+}
+
+function setupBack() {
+  if (mySetupTab > 0) goToSetupStep(mySetupTab - 1, -1);
 }
 
 async function loadAvailableTags() {
@@ -2000,21 +2059,44 @@ async function loadAvailableTags() {
   }
 }
 
-function renderDynamicTagGrid(containerId, activeSet, activeBg, activeBorder, activeText) {
-  const el = document.getElementById(containerId);
+// One tag pill cycles: neutral → preference (💜) → soft limit (⚠️) → hard limit (🔒) → neutral.
+// Players read the tag list ONCE instead of three times.
+const TAG_CYCLE_STYLES = [
+  { icon: '',    bg: 'rgba(255,255,255,.04)', border: 'rgba(255,255,255,.08)', text: '#9b89b4' },
+  { icon: '💜', bg: 'rgba(124,58,237,.22)',  border: 'rgba(124,58,237,.65)',  text: '#c9b6ff' },
+  { icon: '⚠️', bg: 'rgba(245,158,11,.16)',  border: 'rgba(245,158,11,.6)',   text: '#fcd34d' },
+  { icon: '🔒', bg: 'rgba(248,113,113,.16)', border: 'rgba(248,113,113,.6)',  text: '#f87171' },
+];
+
+function tagCycleState(tag) {
+  if (myLimits.includes(tag)) return 3;
+  if (mySoftLimits.includes(tag)) return 2;
+  if (myPrefs.includes(tag)) return 1;
+  return 0;
+}
+
+function renderCycleTagGrid() {
+  const el = document.getElementById('cycle-tags');
   if (!el) return;
   el.innerHTML = '';
-  const tags = availableTags.length ? availableTags : Object.keys(TAG_LABELS);
+  // Only tags actually in play for this room; fall back to the global list pre-join
+  const tags = (roomState?.availableTags?.length) ? roomState.availableTags
+             : (availableTags.length ? availableTags : Object.keys(TAG_LABELS));
   tags.forEach(tag => {
-    const label = TAG_LABELS[tag] || tag;
-    const isActive = activeSet.includes(tag);
+    const s = TAG_CYCLE_STYLES[tagCycleState(tag)];
     const btn = document.createElement('div');
-    btn.style.cssText = `padding:8px 12px;border-radius:99px;cursor:pointer;font:600 .76rem/1 'Instrument Sans',sans-serif;transition:all .18s ease;user-select:none;background:${isActive?activeBg:'rgba(255,255,255,.04)'};border:1.5px solid ${isActive?activeBorder:'rgba(255,255,255,.08)'};color:${isActive?activeText:'#9b89b4'};`;
-    btn.textContent = label;
+    btn.style.cssText = `padding:8px 12px;border-radius:99px;cursor:pointer;font:600 .76rem/1 'Instrument Sans',sans-serif;transition:all .18s ease;user-select:none;background:${s.bg};border:1.5px solid ${s.border};color:${s.text};`;
+    btn.textContent = (TAG_LABELS[tag] || tag) + (s.icon ? ' ' + s.icon : '');
     btn.onclick = () => {
-      const idx = activeSet.indexOf(tag);
-      if (idx >= 0) activeSet.splice(idx, 1); else activeSet.push(tag);
-      renderDynamicTagGrid(containerId, activeSet, activeBg, activeBorder, activeText);
+      const next = (tagCycleState(tag) + 1) % 4;
+      for (const arr of [myPrefs, mySoftLimits, myLimits]) {
+        const i = arr.indexOf(tag);
+        if (i >= 0) arr.splice(i, 1);
+      }
+      if (next === 1) myPrefs.push(tag);
+      if (next === 2) mySoftLimits.push(tag);
+      if (next === 3) myLimits.push(tag);
+      renderCycleTagGrid();
     };
     el.appendChild(btn);
   });
@@ -2057,20 +2139,25 @@ function toggleGenital(val, el) {
   else { myGenitals.splice(idx, 1); el.classList.remove('active'); }
 }
 
-// ─── Language pack loader ─────────────────────────────────────────────────────
-async function loadLangPack(lang) {
-  if (lang === 'nl') { LANG_PACK = null; return; }
-  try {
-    const res = await fetch(`/lang/${lang}.json`);
-    LANG_PACK = res.ok ? await res.json() : null;
-  } catch { LANG_PACK = null; }
+// ─── Language picker (data-driven: languages come from the card pool) ─────────
+const LANG_LABELS = { nl: '🇳🇱 Nederlands', en: '🇬🇧 English', de: '🇩🇪 Deutsch', fr: '🇫🇷 Français', es: '🇪🇸 Español' };
+
+function renderLanguagePills() {
+  const row = document.getElementById('setup-language-row');
+  if (!row) return;
+  const langs = (roomState?.availableLanguages?.length) ? roomState.availableLanguages : ['nl', 'en'];
+  if (!langs.includes(myLanguage)) myLanguage = langs[0];
+  row.innerHTML = langs.map(l =>
+    `<div class="pill-select${l === myLanguage ? ' active' : ''}" data-val="${l}" onclick="selectPill('language','${l}',this)">${LANG_LABELS[l] || l.toUpperCase()}</div>`
+  ).join('');
 }
 
 function cardText(card, mp, sp) {
   if (!card) return '';
   const t = card.text;
-  let raw = (t && typeof t === 'object') ? (t[myLanguage] || t.nl || t.en || '') : (t || '');
-  if (LANG_PACK && LANG_PACK[card.id]) raw = LANG_PACK[card.id];
+  let raw = (t && typeof t === 'object')
+    ? (t[myLanguage] || t.nl || t.en || Object.values(t)[0] || '')
+    : (t || '');
   if (mp) raw = raw.replaceAll('{{mp}}', mp);
   if (sp) raw = raw.replaceAll('{{sp}}', sp);
   return raw;
@@ -2377,10 +2464,9 @@ function updateConfigUI(state) {
 // ─── Setup Screen ─────────────────────────────────────────────────────────────
 function initSetupScreen() {
   clothingItems = [];
+  renderLanguagePills();
   renderClothingList();
-  renderDynamicTagGrid('pref-tags',       myPrefs,      'rgba(124,58,237,.22)', 'rgba(124,58,237,.65)', '#c9b6ff');
-  renderDynamicTagGrid('soft-limit-tags', mySoftLimits, 'rgba(245,158,11,.16)', 'rgba(245,158,11,.6)',  '#fcd34d');
-  renderDynamicTagGrid('limit-tags',      myLimits,     'rgba(248,113,113,.16)','rgba(248,113,113,.6)', '#f87171');
+  renderCycleTagGrid();
 }
 
 function renderClothingList() {
@@ -2451,7 +2537,8 @@ function renderClothingList() {
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'clothing-other-input';
-    input.style.flex = '1';
+    // Class sets width:100%, which fights flex and shoves the ✕ off — undo it here
+    input.style.cssText = 'flex:1;width:auto;min-width:0';
     input.placeholder = 'describe it...';
     input.value = item.value;
     input.oninput = (e) => { item.value = e.target.value; };
@@ -2459,7 +2546,7 @@ function renderClothingList() {
 
     const removeBtn = document.createElement('button');
     removeBtn.className = 'btn btn-secondary btn-sm';
-    removeBtn.style.flexShrink = '0';
+    removeBtn.style.cssText = 'flex:none;width:auto;padding:6px 12px';
     removeBtn.textContent = '✕';
     removeBtn.onclick = () => {
       const idx = clothingItems.findIndex(c => c.key === item.key);
@@ -2476,33 +2563,6 @@ function renderClothingList() {
 function addClothingItem() {
   clothingItems.push({ key: 'extra_' + Date.now(), label: '➕ Extra', value: '' });
   renderClothingList();
-}
-
-function removeClothingItem() { renderClothingList(); }
-
-function renderTagGrid(containerId, selectedArr, type) {
-  const container = document.getElementById(containerId);
-  container.innerHTML = '';
-  TAGS.forEach(tag => {
-    const pill = document.createElement('div');
-    pill.className = 'tag-pill';
-    pill.textContent = TAG_LABELS[tag];
-    pill.dataset.tag = tag;
-    if (selectedArr.includes(tag)) pill.classList.add(`selected-${type}`);
-    pill.addEventListener('click', () => toggleTag(tag, selectedArr, type, pill));
-    container.appendChild(pill);
-  });
-}
-
-function toggleTag(tag, arr, type, pill) {
-  const idx = arr.indexOf(tag);
-  if (idx === -1) {
-    arr.push(tag);
-    pill.classList.add(`selected-${type}`);
-  } else {
-    arr.splice(idx, 1);
-    pill.classList.remove(`selected-${type}`);
-  }
 }
 
 function submitSetup() {
@@ -2795,10 +2855,50 @@ function buildChooseScreen(state) {
   // Reset disabled — buttons stay disabled across turns if not cleared
   document.getElementById('choose-truth-btn').disabled = false;
   document.getElementById('choose-dare-btn').disabled  = false;
+  document.getElementById('choose-duel-btn').disabled  = false;
 
   const isMe = target.id === myId;
+  const insightArmed = isMe && target.insightPending;
+  if (!isMe) insightPreview = null;   // stale previews never survive someone else's turn
+
+  // With previews: show the three readable cards instead of blind buttons.
+  const showPreviews = insightArmed && insightPreview;
+  document.getElementById('choose-btn-row').style.display = (isMe && !showPreviews) ? 'flex' : 'none';
   document.getElementById('choose-truth-btn').style.display = isMe ? 'flex' : 'none';
   document.getElementById('choose-dare-btn').style.display  = isMe ? 'flex' : 'none';
+  document.getElementById('choose-duel-btn').style.display  = (insightArmed && !showPreviews) ? 'flex' : 'none';
+  document.getElementById('choose-insight-note').style.display = insightArmed ? 'block' : 'none';
+
+  const prevWrap = document.getElementById('choose-insight-previews');
+  prevWrap.style.display = showPreviews ? 'flex' : 'none';
+  if (showPreviews) {
+    const TYPE_META = {
+      truth: { icon: '💬', label: 'Truth', color: '#3b82f6' },
+      dare:  { icon: '🔥', label: 'Dare',  color: '#c026d3' },
+      duel:  { icon: '⚔️', label: 'Duel',  color: '#f59e0b' },
+    };
+    prevWrap.innerHTML = '';
+    for (const type of ['truth', 'dare', 'duel']) {
+      const p = insightPreview[type];
+      const m = TYPE_META[type];
+      const div = document.createElement('div');
+      if (!p) {
+        div.style.cssText = 'padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.03);border:1.5px solid rgba(255,255,255,.06);color:#5a4a6a;font-size:.8rem;';
+        div.textContent = `${m.icon} ${m.label} — no card available`;
+      } else {
+        div.style.cssText = `padding:12px 14px;border-radius:14px;cursor:pointer;background:rgba(255,255,255,.05);border:1.5px solid ${m.color};transition:transform .12s;`;
+        div.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+            <span style="font:700 .78rem/1 'Space Grotesk',monospace;color:${m.color};">${m.icon} ${m.label.toUpperCase()}</span>
+            <span style="font:700 .7rem/1 'Space Grotesk',monospace;color:#7a6b8a;">LVL ${p.level} · ${'★'.repeat(p.difficulty || 1)}</span>
+          </div>
+          <div style="font:500 .88rem/1.45 'Instrument Sans',sans-serif;color:#f0eaf8;"></div>`;
+        div.querySelector('div:last-child').textContent = cardText({ text: p.text }, target.name, 'someone');
+        div.onclick = () => { insightPreview = null; pickTruthDare(type); };
+      }
+      prevWrap.appendChild(div);
+    }
+  }
 
   const waitMsg  = document.getElementById('choose-waiting-msg');
   const waitName = document.getElementById('choose-waiting-name');
@@ -2807,13 +2907,12 @@ function buildChooseScreen(state) {
 }
 
 function pickTruthDare(choice) {
-  document.getElementById('choose-truth-btn').disabled = true;
-  document.getElementById('choose-dare-btn').disabled  = true;
+  const btns = ['choose-truth-btn', 'choose-dare-btn', 'choose-duel-btn'];
+  btns.forEach(id => document.getElementById(id).disabled = true);
   socket.emit('pick-truth-dare', { code: myRoom, choice }, (res) => {
     if (!res || !res.ok) {
       toast(res?.error || 'Error', 'danger');
-      document.getElementById('choose-truth-btn').disabled = false;
-      document.getElementById('choose-dare-btn').disabled  = false;
+      btns.forEach(id => document.getElementById(id).disabled = false);
     }
   });
 }
@@ -3016,14 +3115,33 @@ function buildCardScreen(state) {
     clothingRef.style.display = 'none';
   }
 
-  // Action buttons (performer only)
-  const isPerformer = performer.id === myId;
+  // Status banner: dealt / shared / immune
+  const banner = document.getElementById('card-status-banner');
+  if (turn.dealtToId) {
+    const dealt = state.players[turn.dealtToId];
+    banner.style.cssText += ';display:block;background:rgba(124,58,237,.12);border:1px solid rgba(124,58,237,.4);color:#c9b6ff';
+    banner.textContent = `🔀 Dealt to ${dealt?.name || '?'} — they perform it and earn the coins; ${performer.name} keeps the XP.`;
+  } else if (turn.sharedWithId) {
+    const buddy = state.players[turn.sharedWithId];
+    banner.style.cssText += ';display:block;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.4);color:#fcd34d';
+    banner.textContent = `🤝 Shared! ${performer.name} AND ${buddy?.name || '?'} both do this — 2× XP for ${performer.name}, coins for both.`;
+  } else if (turn.immuneProc) {
+    banner.style.cssText += ';display:block;background:rgba(74,222,128,.1);border:1px solid rgba(74,222,128,.4);color:#4ade80';
+    banner.textContent = `🛡️ ${performer.name} is immune! They may do it anyway, pass, or deal the card away.`;
+  } else {
+    banner.style.display = 'none';
+  }
+
+  // Action buttons — performer, or the player the card was dealt to
+  const isPerformer = performer.id === myId && !turn.dealtToId;
+  const isDealtToMe = turn.dealtToId === myId;
   const actionWrap  = document.getElementById('card-action-wrap');
-  actionWrap.style.display = isPerformer ? 'block' : 'none';
+  actionWrap.style.display = (isPerformer || isDealtToMe) ? 'block' : 'none';
   const isHostOrDisplayCard = amHost || state.displayHostId === myId;
   renderTimer(turn, isPerformer, isHostOrDisplayCard);
 
-  if (isPerformer) {
+  document.getElementById('card-pass-btn').style.display = 'none';
+  if (isPerformer || isDealtToMe) {
     // Done button — visible for non-timed cards; hidden for timed cards (renderTimer already hid it above)
     const doneBtn = document.getElementById('card-done-btn');
     doneBtn.disabled = false;
@@ -3032,22 +3150,26 @@ function buildCardScreen(state) {
       ? '✓ Done — I answered it'
       : '✓ Done — I completed it';
 
-    // Respin (only for dares when softFlagged)
+    // Immunity proc: performer may pass without rewards
+    if (isPerformer && turn.immuneProc) {
+      document.getElementById('card-pass-btn').style.display = 'flex';
+    }
+
+    // Respin (only for dares when softFlagged; never on a dealt card)
     const respinWrap = document.getElementById('card-respin-wrap');
-    respinWrap.style.display = (turn.choice === 'dare' && turn.softFlagged) ? 'block' : 'none';
+    respinWrap.style.display = (isPerformer && turn.choice === 'dare' && turn.softFlagged) ? 'block' : 'none';
     document.getElementById('card-respin-btn').disabled = false;
 
-    // Park button (dares only, game phase)
+    // Park button (dares only, performer only)
     const parkWrap = document.getElementById('card-park-wrap');
-    parkWrap.style.display = turn.choice === 'dare' ? 'block' : 'none';
+    parkWrap.style.display = (isPerformer && turn.choice === 'dare') ? 'block' : 'none';
     const me = state.players[myId];
-    if (me) {
+    if (me && isPerformer) {
       const slotsLeft = me.breakSlots.total - me.breakSlots.used;
       document.getElementById('card-park-slots').textContent =
         `(${slotsLeft} slot${slotsLeft !== 1 ? 's' : ''} left)`;
       document.getElementById('card-park-btn').disabled = slotsLeft <= 0;
     }
-
   }
 
   // End game button (host only)
@@ -3055,6 +3177,12 @@ function buildCardScreen(state) {
   endWrap.style.display = amHost ? 'block' : 'none';
 
   document.getElementById('card-reward-display').style.display = 'none';
+}
+
+function passImmune() {
+  socket.emit('immune-pass', { code: myRoom }, (res) => {
+    if (!res || !res.ok) toast(res?.error || 'Cannot pass', 'danger');
+  });
 }
 
 function completeDare() {
@@ -3441,15 +3569,14 @@ function completeForfeit() {
 // ─── Power-up Shop ────────────────────────────────────────────────────────────
 const POWERUP_META = {
   skip:          { name: 'Skip',          icon: '⏭', desc: 'Skip current dare — no XP or coins', cost: 8  },
-  immunity_stone:{ name: 'Immunity Stone',icon: '🛡️', desc: '+2% chance to be immune each round',  cost: 12 },
-  force_swap:    { name: 'Force Swap',    icon: '🔄', desc: 'Swap your current target for another', cost: 10 },
-  double_xp:     { name: 'Double XP',    icon: '⚡', desc: 'Double XP for your current dare',      cost: 6  },
-  insight:       { name: 'Insight',       icon: '🔮', desc: 'Preview your next card type',          cost: 4  },
-  sabotage:      { name: 'Sabotage',      icon: '💀', desc: "Reduce another player's immunity by 5%",cost: 15 },
-  auto_win_duel: { name: 'Auto-Win Duel', icon: '🏆', desc: 'Automatically win your next duel',     cost: 20 },
+  immunity_stone:{ name: 'Immunity Stone',icon: '🛡️', desc: '+2% chance to be immune each round (stackable)', cost: 12 },
+  force_swap:    { name: 'Deal Card',     icon: '🔀', desc: 'Deal your card to another player — you keep the XP, they earn the coins', cost: 10 },
+  double_xp:     { name: 'Double XP',    icon: '⚡', desc: '2× XP for your next 3 turns',          cost: 6  },
+  insight:       { name: 'Insight',       icon: '🔮', desc: 'Play BEFORE your turn — then choose Truth, Dare or Duel yourself', cost: 10 },
+  sabotage:      { name: 'Sabotage',      icon: '💀', desc: "Another player's immunity is 0 for their next 5 turns", cost: 30 },
+  auto_win_duel: { name: 'Auto-Win Duel', icon: '🏆', desc: 'Automatically win your next duel (one-time)', cost: 20 },
+  share:         { name: 'Share Stone',   icon: '🤝', desc: '+5% chance (stackable) a second player must do your card too — you get 2× XP, both get coins', cost: 12 },
 };
-
-const POWERUP_COSTS_CLIENT = { skip:8, immunity_stone:12, force_swap:10, double_xp:6, insight:4, sabotage:15, auto_win_duel:20 };
 
 function openShop() {
   const state = roomState;
@@ -3459,14 +3586,19 @@ function openShop() {
 
   document.getElementById('shop-balance').textContent = me.coins || 0;
 
+  // Buying is locked during your own turn — you can only activate what you own.
+  const buyLocked = state.phase === 'game' && state.currentTurn?.performerId === myId;
+
   // Available powerups
   const availList = document.getElementById('shop-available-list');
-  availList.innerHTML = '';
+  availList.innerHTML = buyLocked
+    ? '<p class="text-muted" style="font-size:0.8rem">🔒 It\'s your turn — buying is locked. You can still activate owned power-ups below.</p>'
+    : '';
   (state.enabledPowerups || []).forEach(puId => {
     const meta = POWERUP_META[puId];
     if (!meta) return;
-    const cost = POWERUP_COSTS_CLIENT[puId] || meta.cost;
-    const canAfford = (me.coins || 0) >= cost;
+    const cost = meta.cost;
+    const canAfford = !buyLocked && (me.coins || 0) >= cost;
     const row = document.createElement('div');
     row.className = 'shop-powerup-row';
     row.innerHTML = `
@@ -3556,21 +3688,23 @@ function usePowerup(puId) {
   socket.emit('use-powerup', { code: myRoom, powerupId: puId }, (res) => {
     if (!res || !res.ok) { toast(res?.error || 'Cannot use right now', 'danger'); return; }
     closeShop();
-    if (puId === 'insight' && res.insightType) {
-      toast(`🔮 Insight: next card is a ${res.insightType.toUpperCase()}`, 'info');
+    if (puId === 'insight') {
+      toast('🔮 Insight armed — on your turn you choose Truth, Dare or Duel!', 'success');
     } else if (puId === 'double_xp') {
-      toast('⚡ Double XP active for this dare!', 'success');
+      toast('⚡ Double XP active for your next 3 turns!', 'success');
     } else if (puId === 'immunity_stone') {
       toast('🛡️ Immunity boosted +2%', 'success');
     } else if (puId === 'auto_win_duel') {
       toast('🏆 Auto-win duel activated!', 'success');
+    } else if (puId === 'share') {
+      toast(`🤝 Share stone placed — ${Math.round((res.shareChance || 0.05) * 100)}% chance someone joins your cards!`, 'success');
     }
   });
 }
 
 // ─── Target Picker (sabotage / force_swap) ───────────────────────────────────
 function showTargetPicker(puId, targetIds, state) {
-  const title = puId === 'sabotage' ? '💀 Sabotage — pick a target' : '🔀 Force Swap — pick a new target';
+  const title = puId === 'sabotage' ? '💀 Sabotage — pick a target' : '🔀 Deal Card — who has to do it?';
   document.getElementById('target-picker-title').textContent = title;
   const list = document.getElementById('target-picker-list');
   list.innerHTML = '';
@@ -3594,8 +3728,8 @@ function sendTargetedPowerup(puId, targetId, state) {
   socket.emit('use-powerup', { code: myRoom, powerupId: puId, targetId }, (res) => {
     if (!res || !res.ok) { toast(res?.error || 'Cannot use', 'danger'); return; }
     closeShop();
-    if (puId === 'sabotage') toast(`Sabotaged ${state.players[targetId]?.name}! 💀`, 'success');
-    else if (puId === 'force_swap') toast('🔀 Target swapped!', 'success');
+    if (puId === 'sabotage') toast(`💀 ${state.players[targetId]?.name}'s immunity disabled for 5 rounds!`, 'success');
+    else if (puId === 'force_swap') toast(`🔀 Card dealt to ${state.players[targetId]?.name}!`, 'success');
   });
 }
 
@@ -3685,6 +3819,39 @@ function updateHud(player) {
   const shopBtn = document.getElementById('hud-shop-btn');
   const hasPowerups = (roomState?.enabledPowerups || []).length > 0;
   shopBtn.style.display = hasPowerups ? 'inline-block' : 'none';
+
+  // Nudge: someone else's turn just started → your buy window is open
+  const turnIdx = roomState?.currentTurnIndex;
+  if (hasPowerups && roomState?.phase === 'game' &&
+      roomState.currentTurn?.performerId && roomState.currentTurn.performerId !== myId &&
+      turnIdx !== lastShopNudgeTurn) {
+    lastShopNudgeTurn = turnIdx;
+    shopBtn.classList.add('nudge');
+    setTimeout(() => shopBtn.classList.remove('nudge'), 2000);
+  }
+
+  // Wardrobe infographic — still-on count in the HUD, full list in the tap panel
+  const items = player.clothingItems || [];
+  const stillOn = items.filter(c => !c.removed);
+  document.getElementById('hud-wardrobe-count').textContent = stillOn.length;
+  document.getElementById('hud-wardrobe').style.display = items.length ? 'flex' : 'none';
+  document.getElementById('hud-wardrobe-panel').innerHTML =
+    '<div style="font-weight:700;margin-bottom:4px">👗 Still wearing</div>' +
+    (items.length
+      ? items.map(c => `<div style="${c.removed ? 'opacity:.35;text-decoration:line-through' : ''}">${c.label}: <b>${c.value}</b></div>`).join('')
+      : '<div style="color:#7a6b8a">No clothing registered</div>');
+}
+
+function toggleWardrobePanel() {
+  const p = document.getElementById('hud-wardrobe-panel');
+  p.style.display = p.style.display === 'none' ? 'block' : 'none';
+}
+
+function toggleHudCollapsed() {
+  const hud = document.getElementById('xp-hud');
+  const collapsed = hud.classList.toggle('collapsed');
+  document.getElementById('hud-collapse-btn').textContent = collapsed ? '⌃' : '⌄';
+  if (collapsed) document.getElementById('hud-wardrobe-panel').style.display = 'none';
 }
 
 // ─── Level-up animation ───────────────────────────────────────────────────────
@@ -3963,10 +4130,6 @@ function confirmExtreme() {
   document.getElementById('card-reveal').style.visibility = '';
 }
 
-function cancelExtreme() {
-  // Card already selected server-side — "cancel" just confirms so the turn can proceed
-  confirmExtreme();
-}
 
 function toast(msg, type = 'info') {
   const el = document.getElementById('toast');
