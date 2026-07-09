@@ -4,6 +4,16 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag (e.g. v1.2.0)'
+        required: true
+        default: 'v1.2.0'
+      release_notes:
+        description: 'Release notes (markdown, optional)'
+        required: false
+        default: ''
 
 jobs:
   release:
@@ -58,23 +68,38 @@ jobs:
       - name: Zip
         run: |
           cd /tmp/pkg && zip -qr truth-or-dare-2.zip truth-or-dare-2/
-          echo "ZIP_SIZE=$(du -sh /tmp/pkg/truth-or-dare-2.zip | cut -f1)" >> $GITHUB_ENV
+
+      - name: Set version and notes
+        id: meta
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_NOTES: ${{ github.event.inputs.release_notes }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${INPUT_VERSION}" >> $GITHUB_OUTPUT
+          else
+            echo "version=${{ github.ref_name }}" >> $GITHUB_OUTPUT
+          fi
+          if [ -n "$INPUT_NOTES" ]; then
+            printf '%s' "$INPUT_NOTES" > /tmp/notes.md
+          else
+            cat > /tmp/notes.md << NOTES
+          ## Download
+
+          Download **truth-or-dare-2.zip**, unzip it, then:
+
+          - **Windows:** double-click \`start.bat\`
+          - **Mac / Linux:** run \`./start.sh\`
+
+          No installation needed — Node.js ${NODE_BUNDLE_VERSION} is bundled inside the zip.
+          NOTES
+          fi
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_NOTES: |
-            ## Download
-
-            Download **truth-or-dare-2.zip**, unzip it, then:
-
-            - **Windows:** double-click `start.bat`
-            - **Mac / Linux:** run `./start.sh`
-
-            No installation needed — Node.js ${{ env.NODE_BUNDLE_VERSION }} is bundled inside the zip.
         run: |
-          echo "$RELEASE_NOTES" > /tmp/notes.md
-          gh release create "${{ github.ref_name }}" \
+          gh release create "${{ steps.meta.outputs.version }}" \
             /tmp/pkg/truth-or-dare-2.zip \
-            --title "Truth or Dare 2.0 ${{ github.ref_name }}" \
+            --title "Truth or Dare 2.0 ${{ steps.meta.outputs.version }}" \
             --notes-file /tmp/notes.md

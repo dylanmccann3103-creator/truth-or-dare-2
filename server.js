@@ -89,8 +89,18 @@ function createRoom(hostId, hostMode = 'display') {
     equipmentLimits: [],     // equip_* tags for unavailable equipment — filtered from card pool
     customCards: [],         // cards added by host during lobby
     backgroundActivities: [],          // active background dares (continue-dare)
+    paused: false,
+    lastActivity: Date.now(),
+    inactivityWarned: false,
+    inactivityShutdownAt: null,
   };
   return rooms[code];
+}
+
+function touchRoom(room) {
+  room.lastActivity = Date.now();
+  room.inactivityWarned = false;
+  room.inactivityShutdownAt = null;
 }
 
 function getRoom(code) { return rooms[code]; }
@@ -293,7 +303,7 @@ function advanceTurn(room) {
 
   // After brief spin delay, resolve performer + target
   setTimeout(() => {
-    if (!rooms[room.code] || room.phase !== 'game') return;
+    if (!rooms[room.code] || room.phase !== 'game' || room.paused) return;
     if (room.turnOrder.length === 0) return;
     // Safety: if all players are disconnected, wait — don't spin forever
     const connectedPlayers = room.turnOrder.filter(id => room.players[id] && room.players[id].connected !== false && !room.players[id].occupied);
@@ -377,6 +387,7 @@ function roomPublicState(room) {
   return {
     code: room.code,
     phase: room.phase,
+    paused: room.paused || false,
     hostMode: room.hostMode,
     displayHostId: room.displayHostId,
     players: publicPlayers,
@@ -550,12 +561,12 @@ io.on('connection', (socket) => {
     cb && cb({ ok: true });
   });
 
-  // Host updates game config (lobby phase only)
+  // Host updates game config (lobby: all settings; in-game: all except levelMode)
   socket.on('set-game-config', ({ code, targetingMode, rouletteMode, economyMode, enabledPowerups, minLevel, maxLevel, levelMode }, cb) => {
     const room = getRoom(code);
     if (!room) return cb && cb({ ok: false, error: 'Room not found' });
     if (room.host !== socket.id) return cb && cb({ ok: false, error: 'Only the host can configure' });
-    if (room.phase !== 'lobby') return cb && cb({ ok: false, error: 'Can only configure in lobby' });
+    if (!['lobby', 'game'].includes(room.phase)) return cb && cb({ ok: false, error: 'Game is over' });
 
     const validTargeting  = ['self', '50-50', 'random'];
     const validRoulette   = ['off', 'plus1', 'block'];
@@ -566,7 +577,7 @@ io.on('connection', (socket) => {
     if (targetingMode && validTargeting.includes(targetingMode))   room.targetingMode = targetingMode;
     if (rouletteMode  && validRoulette.includes(rouletteMode))     room.rouletteMode  = rouletteMode;
     if (economyMode   && validEconomy.includes(economyMode))       room.economyMode   = economyMode;
-    if (levelMode     && validLevelModes.includes(levelMode))      room.levelMode     = levelMode;
+    if (room.phase === 'lobby' && levelMode && validLevelModes.includes(levelMode)) room.levelMode = levelMode;
     if (minLevel !== undefined) {
       const n = parseInt(minLevel, 10);
       if (n >= 1 && n <= 9) room.minLevel = n;
@@ -623,9 +634,11 @@ io.on('connection', (socket) => {
   socket.on('choose-level', ({ code, level }, cb) => {
     const room = getRoom(code);
     if (!room) return cb && cb({ ok: false, error: 'Room not found' });
+    if (room.paused) return cb && cb({ ok: false, error: 'Game is paused' });
     const player = room.players[socket.id];
     if (!player) return cb && cb({ ok: false, error: 'Player not found' });
     if (room.currentTurn?.performerId !== socket.id) return cb && cb({ ok: false, error: 'Not your turn' });
+    touchRoom(room);
     if (room.currentTurn?.phase !== 'choosing') return cb && cb({ ok: false, error: 'Wrong phase' });
 
     const lvl = parseInt(level, 10);
@@ -795,6 +808,7 @@ io.on('connection', (socket) => {
   socket.on('complete-dare', ({ code }, cb) => {
     const room = getRoom(code);
     if (!room) return cb && cb({ ok: false });
+    if (room.paused) return cb && cb({ ok: false, error: 'Game is paused' });
     const turn = room.currentTurn;
     if (!turn || turn.phase !== 'showing') return cb && cb({ ok: false, error: 'Wrong phase' });
     // XP always goes to the turn-holder; a dealt card may be confirmed by its executor.
@@ -803,6 +817,7 @@ io.on('connection', (socket) => {
     if (socket.id !== turn.performerId && socket.id !== turn.dealtToId) {
       return cb && cb({ ok: false, error: 'Not your turn' });
     }
+    touchRoom(room);
     const card = turn.card;
     if (!card) return cb && cb({ ok: false });
 
@@ -1089,6 +1104,47 @@ io.on('connection', (socket) => {
     room.phase = 'ended';
     cb && cb({ ok: true });
     io.to(code).emit('room-state', roomPublicState(room));
+  });
+
+  // Pause / resume — host only
+  socket.on('pause-game', ({ code }, cb) => {
+    const room = getRoom(code);
+    if (!room) return cb && cb({ ok: false });
+    if (room.host !== socket.id && room.displayHostId !== socket.id) return cb && cb({ ok: false, error: 'Host only' });
+    room.paused = true;
+    cb && cb({ ok: true });
+    io.to(code).emit('room-state', roomPublicState(room));
+  });
+
+  socket.on('resume-game', ({ code }, cb) => {
+    const room = getRoom(code);
+    if (!room) return cb && cb({ ok: false });
+    if (room.host !== socket.id && room.displayHostId !== socket.id) return cb && cb({ ok: false, error: 'Host only' });
+    room.paused = false;
+    touchRoom(room);
+    cb && cb({ ok: true });
+    io.to(code).emit('room-state', roomPublicState(room));
+    // If game was mid-spin when paused, nudge the turn forward
+    if (room.phase === 'game' && room.currentTurn?.phase === 'spinning') {
+      advanceTurn(room);
+    }
+  });
+
+  // Activity ping — player confirms they're still there (dismisses inactivity warning)
+  socket.on('activity-ping', ({ code }) => {
+    const room = getRoom(code);
+    if (room) touchRoom(room);
+  });
+
+  // Stop server — host only, graceful shutdown
+  socket.on('stop-server', ({ code }, cb) => {
+    const room = getRoom(code);
+    if (!room) return cb && cb({ ok: false });
+    if (room.host !== socket.id && room.displayHostId !== socket.id) return cb && cb({ ok: false, error: 'Host only' });
+    cb && cb({ ok: true });
+    io.emit('server-stopping');
+    console.log('[server] Host requested shutdown — exiting.');
+    setTimeout(() => process.exit(0), 2000);
   });
 
   // Restart game — keep identity, reset progression
@@ -1704,6 +1760,80 @@ app.get('/qr/:code', async (req, res) => {
     res.status(500).send('QR error');
   }
 });
+
+// ─── Update check ──────────────────────────────────────────────────────────────
+const CURRENT_VERSION = require('./package.json').version;
+const GITHUB_REPO = 'dylanmccann3103-creator/truth-or-dare-2';
+let _updateCache = null;
+let _updateCacheAt = 0;
+const UPDATE_CACHE_TTL = 60 * 60 * 1000; // 1 hour
+
+async function fetchLatestRelease() {
+  const now = Date.now();
+  if (_updateCache && now - _updateCacheAt < UPDATE_CACHE_TTL) return _updateCache;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
+      headers: { 'User-Agent': 'truth-or-dare-2-server', Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return (_updateCache = null);
+    const data = await res.json();
+    _updateCache = { tag: data.tag_name, url: data.html_url, name: data.name || data.tag_name };
+    _updateCacheAt = now;
+    return _updateCache;
+  } catch { return (_updateCache = null); }
+}
+
+function semverGt(a, b) {
+  // returns true if tag `a` is newer than version string `b`
+  const clean = v => v.replace(/^v/, '').split('.').map(Number);
+  const [av, bv] = [clean(a), clean(b)];
+  for (let i = 0; i < 3; i++) {
+    const d = (av[i] || 0) - (bv[i] || 0);
+    if (d !== 0) return d > 0;
+  }
+  return false;
+}
+
+app.get('/api/update-check', async (req, res) => {
+  const release = await fetchLatestRelease();
+  if (!release) return res.json({ updateAvailable: false, current: CURRENT_VERSION });
+  const updateAvailable = semverGt(release.tag, CURRENT_VERSION);
+  res.json({ updateAvailable, current: CURRENT_VERSION, latest: release.tag, url: release.url, name: release.name });
+});
+
+// ─── Inactivity watchdog (Railway / cloud only — not local) ──────────────────
+// Enabled when RAILWAY_ENVIRONMENT is set (Railway injects this automatically).
+const INACTIVITY_WARN_MS  = 30 * 60 * 1000; // 30 min → show warning
+const INACTIVITY_CLOSE_MS =  5 * 60 * 1000; // 5 min after warning → close room
+
+if (process.env.RAILWAY_ENVIRONMENT) setInterval(() => {
+  const now = Date.now();
+  for (const [code, room] of Object.entries(rooms)) {
+    if (room.paused) continue; // paused rooms are exempt
+
+    // Already past the shutdown deadline → close room
+    if (room.inactivityShutdownAt && now >= room.inactivityShutdownAt) {
+      console.log(`[watchdog] Room ${code} closed due to inactivity.`);
+      io.to(code).emit('room-closed', { reason: 'inactivity' });
+      io.in(code).socketsLeave(code);
+      delete rooms[code];
+      if (Object.keys(rooms).length === 0) {
+        console.log('[watchdog] No rooms left — shutting down server.');
+        setTimeout(() => process.exit(0), 1000);
+      }
+      continue;
+    }
+
+    // First inactivity threshold crossed → warn
+    if (!room.inactivityWarned && now - room.lastActivity >= INACTIVITY_WARN_MS) {
+      room.inactivityWarned = true;
+      room.inactivityShutdownAt = now + INACTIVITY_CLOSE_MS;
+      io.to(code).emit('inactivity-warning', { closeAt: room.inactivityShutdownAt });
+      console.log(`[watchdog] Room ${code} inactive — warning sent.`);
+    }
+  }
+}, 60 * 1000); // check every minute (Railway only)
 
 // ─── Start ────────────────────────────────────────────────────────────────────
 server.listen(PORT, '0.0.0.0', () => {

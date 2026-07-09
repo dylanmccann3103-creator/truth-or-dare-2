@@ -706,6 +706,46 @@ input::placeholder { color: #7a6b8a; }
 }
 .target-pick-btn:active { background: rgba(255,255,255,0.12); }
 
+/* ─── In-game settings drawer (host only) ──────────────────────────── */
+#settings-fab {
+  position: fixed; bottom: 20px; right: 16px; z-index: 700;
+  width: 40px; height: 40px;
+  background: rgba(30,20,50,0.85);
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  display: none; align-items: center; justify-content: center;
+  font-size: 1.2rem; cursor: pointer; color: #c4b8d8;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+  transition: background 0.15s;
+}
+#settings-fab:hover { background: rgba(124,58,237,0.3); }
+#settings-fab.visible { display: flex; }
+
+#settings-drawer-overlay {
+  position: fixed; inset: 0; z-index: 750;
+  background: rgba(0,0,0,0.55);
+  backdrop-filter: blur(4px);
+  display: none;
+}
+#settings-drawer-overlay.open { display: block; }
+
+#settings-drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 760;
+  width: min(320px, 88vw);
+  background: #13101e;
+  border-left: 1px solid var(--glass-border);
+  padding: 20px 16px;
+  overflow-y: auto;
+  transform: translateX(100%);
+  transition: transform 0.28s cubic-bezier(0.4,0,0.2,1);
+}
+#settings-drawer.open { transform: translateX(0); }
+#settings-drawer h3 { margin: 0 0 16px; font-size: 1rem; }
+.drawer-label {
+  font-size: 0.78rem; color: #7a6b8a; margin: 12px 0 4px;
+}
+.drawer-label:first-of-type { margin-top: 0; }
+
 /* ─── Power-up shop overlay ────────────────────────────────────────── */
 #powerup-shop-overlay {
   position: fixed; inset: 0; z-index: 800;
@@ -1038,7 +1078,7 @@ input::placeholder { color: #7a6b8a; }
         <div class="pill-select" data-val="gay"    onclick="selectPill('orientation','gay',this)">Gay</div>
         <div class="pill-select" data-val="other"  onclick="selectPill('orientation','other',this)">Other</div>
       </div>
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:11px;" onclick="document.getElementById('setup-all-combos').click()">
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:11px;">
         <div id="setup-flexible-check" style="width:20px;height:20px;border-radius:6px;flex:none;display:flex;align-items:center;justify-content:center;font-size:.9rem;font-weight:700;transition:all .18s ease;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.18);color:#fff;"></div>
         <input type="checkbox" id="setup-all-combos" style="display:none;" onchange="updateFlexibleCheck()"/>
         <span style="font:500 .84rem/1 'Instrument Sans',sans-serif;color:#9b89b4;">I'm flexible — any combination works</span>
@@ -1453,6 +1493,109 @@ input::placeholder { color: #7a6b8a; }
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════
+     Game Paused Overlay
+═══════════════════════════════════════════════════════════════════ -->
+<div id="paused-overlay" style="display:none;position:fixed;inset:0;z-index:600;background:rgba(0,0,0,0.7);backdrop-filter:blur(6px);flex-direction:column;align-items:center;justify-content:center;gap:16px">
+  <div style="font-size:3rem">⏸</div>
+  <h2 style="color:#fff;margin:0">Game Paused</h2>
+  <p class="text-muted" style="text-align:center;margin:0">Host will resume when everyone is ready.</p>
+  <div id="paused-host-resume" style="display:none;margin-top:8px">
+    <button class="btn btn-primary" onclick="togglePause()">▶ Resume Game</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     Inactivity Warning Banner
+═══════════════════════════════════════════════════════════════════ -->
+<div id="inactivity-banner" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:650;background:#1e1030;border-top:1px solid var(--glass-border);padding:14px 16px;text-align:center">
+  <p style="margin:0 0 8px;font-size:0.9rem;color:#f5b461">No activity for 30 min — still playing?</p>
+  <p id="inactivity-countdown" style="margin:0 0 10px;font-size:0.78rem;color:#7a6b8a"></p>
+  <button class="btn btn-primary btn-sm" onclick="pingActivity()">Yes, still here!</button>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     In-game Settings FAB + Drawer (host only)
+═══════════════════════════════════════════════════════════════════ -->
+<button id="settings-fab" onclick="openSettingsDrawer()" title="Game Settings">⋯</button>
+
+<div id="settings-drawer-overlay" onclick="closeSettingsDrawer()"></div>
+
+<div id="settings-drawer">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+    <h3 style="margin:0">⚙️ Game Settings</h3>
+    <button onclick="closeSettingsDrawer()" style="background:none;border:none;color:#7a6b8a;font-size:1.3rem;cursor:pointer;line-height:1">✕</button>
+  </div>
+
+  <div class="drawer-label">Economy</div>
+  <div class="config-row" id="drawer-economy">
+    <button class="config-btn" data-key="economyMode" data-val="schaars"    onclick="setGameConfig('economyMode','schaars')">Scarce</button>
+    <button class="config-btn" data-key="economyMode" data-val="gemiddeld"  onclick="setGameConfig('economyMode','gemiddeld')">Medium</button>
+    <button class="config-btn" data-key="economyMode" data-val="overvloedig" onclick="setGameConfig('economyMode','overvloedig')">Generous</button>
+  </div>
+
+  <div class="drawer-label">Targeting</div>
+  <div class="config-row" id="drawer-targeting">
+    <button class="config-btn" data-key="targetingMode" data-val="self"    onclick="setGameConfig('targetingMode','self')">Self</button>
+    <button class="config-btn" data-key="targetingMode" data-val="50-50"   onclick="setGameConfig('targetingMode','50-50')">50-50</button>
+    <button class="config-btn" data-key="targetingMode" data-val="random"  onclick="setGameConfig('targetingMode','random')">Random</button>
+  </div>
+
+  <div class="drawer-label">Roulette</div>
+  <div class="config-row" id="drawer-roulette">
+    <button class="config-btn" data-key="rouletteMode" data-val="off"    onclick="setGameConfig('rouletteMode','off')">Off</button>
+    <button class="config-btn" data-key="rouletteMode" data-val="plus1"  onclick="setGameConfig('rouletteMode','plus1')">+1 Level</button>
+    <button class="config-btn" data-key="rouletteMode" data-val="block"  onclick="setGameConfig('rouletteMode','block')">Block</button>
+  </div>
+
+  <div class="drawer-label">Min Level <span id="drawer-minlevel-val" style="font-weight:400"></span></div>
+  <div class="config-row" id="drawer-minlevel" style="flex-wrap:wrap">
+    <button class="config-btn" data-val="1" onclick="setGameConfig('minLevel',1)">1</button>
+    <button class="config-btn" data-val="2" onclick="setGameConfig('minLevel',2)">2</button>
+    <button class="config-btn" data-val="3" onclick="setGameConfig('minLevel',3)">3</button>
+    <button class="config-btn" data-val="4" onclick="setGameConfig('minLevel',4)">4</button>
+    <button class="config-btn" data-val="5" onclick="setGameConfig('minLevel',5)">5</button>
+    <button class="config-btn" data-val="6" onclick="setGameConfig('minLevel',6)">6</button>
+    <button class="config-btn" data-val="7" onclick="setGameConfig('minLevel',7)">7</button>
+    <button class="config-btn" data-val="8" onclick="setGameConfig('minLevel',8)">8</button>
+    <button class="config-btn" data-val="9" onclick="setGameConfig('minLevel',9)">9</button>
+  </div>
+
+  <div class="drawer-label">Max Level <span id="drawer-maxlevel-val" style="font-weight:400"></span></div>
+  <div class="config-row" id="drawer-maxlevel" style="flex-wrap:wrap">
+    <button class="config-btn" data-val="2"  onclick="setGameConfig('maxLevel',2)">2</button>
+    <button class="config-btn" data-val="3"  onclick="setGameConfig('maxLevel',3)">3</button>
+    <button class="config-btn" data-val="4"  onclick="setGameConfig('maxLevel',4)">4</button>
+    <button class="config-btn" data-val="5"  onclick="setGameConfig('maxLevel',5)">5</button>
+    <button class="config-btn" data-val="6"  onclick="setGameConfig('maxLevel',6)">6</button>
+    <button class="config-btn" data-val="7"  onclick="setGameConfig('maxLevel',7)">7</button>
+    <button class="config-btn" data-val="8"  onclick="setGameConfig('maxLevel',8)">8</button>
+    <button class="config-btn" data-val="9"  onclick="setGameConfig('maxLevel',9)">9</button>
+    <button class="config-btn" data-val="10" onclick="setGameConfig('maxLevel',10)">10</button>
+  </div>
+
+  <div class="drawer-label">Power-ups <span style="font-weight:400">(tap to toggle)</span></div>
+  <div class="config-row" id="drawer-powerups" style="flex-wrap:wrap">
+    <button class="config-btn" data-pu="skip"           onclick="togglePowerup('skip')">⏭ Skip</button>
+    <button class="config-btn" data-pu="immunity_stone" onclick="togglePowerup('immunity_stone')">🛡️ Immunity</button>
+    <button class="config-btn" data-pu="force_swap"     onclick="togglePowerup('force_swap')">🔄 Swap</button>
+    <button class="config-btn" data-pu="double_xp"      onclick="togglePowerup('double_xp')">⚡ 2×XP</button>
+    <button class="config-btn" data-pu="insight"        onclick="togglePowerup('insight')">🔮 Insight</button>
+    <button class="config-btn" data-pu="sabotage"       onclick="togglePowerup('sabotage')">💀 Sabotage</button>
+    <button class="config-btn" data-pu="auto_win_duel"  onclick="togglePowerup('auto_win_duel')">🏆 Auto-Win</button>
+  </div>
+
+  <div style="border-top:1px solid var(--glass-border);margin:16px 0"></div>
+
+  <button id="drawer-pause-btn" class="btn btn-secondary btn-sm" style="width:100%;margin-bottom:8px" onclick="togglePause()">⏸ Pause Game</button>
+  <button class="btn btn-danger btn-sm" style="width:100%" id="drawer-stop-btn" onclick="confirmStopServer()">⏹ Stop Server</button>
+  <div id="drawer-stop-confirm" style="display:none;margin-top:8px;text-align:center">
+    <p style="font-size:0.82rem;color:#f87171;margin-bottom:8px">This shuts down the server. Everyone gets disconnected.</p>
+    <button class="btn btn-danger btn-sm" style="width:100%" onclick="stopServer()">Yes, shut down</button>
+    <button class="btn btn-secondary btn-sm" style="width:100%;margin-top:6px" onclick="document.getElementById('drawer-stop-confirm').style.display='none'">Cancel</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
      Power-up Shop Overlay
 ═══════════════════════════════════════════════════════════════════ -->
 <div id="powerup-shop-overlay" onclick="closeShopOnBackdrop(event)">
@@ -1505,6 +1648,7 @@ input::placeholder { color: #7a6b8a; }
       <button class="btn btn-secondary btn-sm" id="display-continue-btn" onclick="continueDare()">▶ Continue — taking too long</button>
     </div>
     <button class="btn btn-secondary btn-sm" style="margin-bottom:8px" onclick="forceNextTurn()">⏭ Skip Turn (emergency)</button>
+    <button class="btn btn-secondary btn-sm" id="display-pause-btn" style="margin-bottom:8px" onclick="togglePause()">⏸ Pause Game</button>
     <button class="btn btn-danger btn-sm" onclick="endGame()">🏁 End Game</button>
   </div>
   <div class="gap"></div>
@@ -1650,6 +1794,14 @@ input::placeholder { color: #7a6b8a; }
 
 <!-- Toast -->
 <div class="toast" id="toast"></div>
+
+<!-- Update banner (host-only, shown when a newer GitHub release exists) -->
+<div id="update-banner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:10000;background:linear-gradient(90deg,#7c3aed,#a855f7);color:#fff;font-family:'Instrument Sans',sans-serif;font-size:.85rem;padding:10px 16px;display:none;align-items:center;gap:12px;box-shadow:0 2px 12px rgba(0,0,0,.4);">
+  <span style="font-size:1.1rem">🆕</span>
+  <span id="update-banner-text" style="flex:1"></span>
+  <a id="update-banner-link" href="#" target="_blank" rel="noopener" style="color:#fde68a;font-weight:700;white-space:nowrap;text-decoration:underline">Download</a>
+  <button onclick="document.getElementById('update-banner').style.display='none'" style="background:none;border:none;color:#e9d5ff;font-size:1.2rem;cursor:pointer;padding:0 4px;line-height:1">✕</button>
+</div>
 
 <!-- Level-10 Extreme warning modal -->
 <div id="modal-extreme" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.82);align-items:center;justify-content:center;padding:24px;">
@@ -2081,6 +2233,7 @@ function confirmEquipment() {
 
 function createRoom(hostMode) {
   myHostMode = hostMode;
+  checkForUpdate();
   socket.emit('create-room', { hostMode }, (res) => {
     if (!res.ok) return toast(res.error, 'danger');
     myRoom = res.code;
@@ -2140,6 +2293,114 @@ function joinRoom() {
     myRoom = res.code;
     amHost = false;
     showScreen('screen-setup');
+  });
+}
+
+// ─── In-game Settings Drawer ──────────────────────────────────────────────────
+function openSettingsDrawer() {
+  document.getElementById('settings-drawer-overlay').classList.add('open');
+  document.getElementById('settings-drawer').classList.add('open');
+}
+function closeSettingsDrawer() {
+  document.getElementById('settings-drawer-overlay').classList.remove('open');
+  document.getElementById('settings-drawer').classList.remove('open');
+  document.getElementById('drawer-stop-confirm').style.display = 'none';
+}
+
+// ─── Pause / Resume ───────────────────────────────────────────────────────────
+function togglePause() {
+  const paused = roomState?.paused;
+  socket.emit(paused ? 'resume-game' : 'pause-game', { code: myRoom });
+}
+
+function applyPausedState(state) {
+  const paused = state.paused && state.phase === 'game';
+  const overlay = document.getElementById('paused-overlay');
+  if (!overlay) return;
+  overlay.style.display = paused ? 'flex' : 'none';
+  const isHost = amHost || state.displayHostId === myId;
+  const resumeBtn = document.getElementById('paused-host-resume');
+  if (resumeBtn) resumeBtn.style.display = (paused && isHost) ? 'block' : 'none';
+  // Update pause button labels
+  const label = paused ? '▶ Resume Game' : '⏸ Pause Game';
+  const pb = document.getElementById('display-pause-btn');
+  if (pb) pb.textContent = label;
+  const db = document.getElementById('drawer-pause-btn');
+  if (db) db.textContent = label;
+}
+
+// ─── Stop Server ──────────────────────────────────────────────────────────────
+function confirmStopServer() {
+  const el = document.getElementById('drawer-stop-confirm');
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+function stopServer() {
+  socket.emit('stop-server', { code: myRoom });
+}
+
+// ─── Inactivity warning ───────────────────────────────────────────────────────
+let inactivityCloseAt = null;
+let inactivityInterval = null;
+
+socket.on('inactivity-warning', ({ closeAt }) => {
+  inactivityCloseAt = closeAt;
+  document.getElementById('inactivity-banner').style.display = 'block';
+  clearInterval(inactivityInterval);
+  inactivityInterval = setInterval(() => {
+    if (!inactivityCloseAt) return;
+    const rem = Math.max(0, Math.round((inactivityCloseAt - Date.now()) / 1000));
+    const el = document.getElementById('inactivity-countdown');
+    if (el) el.textContent = rem > 0 ? `Room closes in ${rem}s if no response.` : 'Closing…';
+    if (rem === 0) clearInterval(inactivityInterval);
+  }, 1000);
+});
+
+socket.on('room-closed', ({ reason }) => {
+  clearInterval(inactivityInterval);
+  document.getElementById('inactivity-banner').style.display = 'none';
+  toast('Room closed: ' + (reason === 'inactivity' ? 'no activity for 35 minutes.' : reason), 'danger');
+});
+
+socket.on('server-stopping', () => {
+  toast('Server is shutting down…', 'danger');
+});
+
+function pingActivity() {
+  socket.emit('activity-ping', { code: myRoom });
+  document.getElementById('inactivity-banner').style.display = 'none';
+  clearInterval(inactivityInterval);
+  inactivityCloseAt = null;
+}
+function updateDrawerUI(state) {
+  const fab = document.getElementById('settings-fab');
+  if (!fab) return;
+  const isHost = amHost || (state.displayHostId && state.displayHostId === myId);
+  const inGame = state.phase === 'game';
+  fab.classList.toggle('visible', isHost && inGame);
+
+  if (!isHost) return;
+  const configs = { targetingMode: state.targetingMode, rouletteMode: state.rouletteMode, economyMode: state.economyMode };
+  ['targeting', 'roulette', 'economy'].forEach(group => {
+    document.querySelectorAll(`#drawer-${group} .config-btn`).forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.val === configs[btn.dataset.key]);
+    });
+  });
+  const minLvl = state.minLevel || 1;
+  const maxLvl = state.maxLevel || 10;
+  document.querySelectorAll('#drawer-minlevel .config-btn').forEach(btn => {
+    btn.classList.toggle('active', parseInt(btn.dataset.val) === minLvl);
+  });
+  document.querySelectorAll('#drawer-maxlevel .config-btn').forEach(btn => {
+    btn.classList.toggle('active', parseInt(btn.dataset.val) === maxLvl);
+  });
+  const minValEl = document.getElementById('drawer-minlevel-val');
+  if (minValEl) minValEl.textContent = `(${minLvl})`;
+  const maxValEl = document.getElementById('drawer-maxlevel-val');
+  if (maxValEl) maxValEl.textContent = `(${maxLvl})`;
+  const enabled = state.enabledPowerups || [];
+  document.querySelectorAll('#drawer-powerups .config-btn').forEach(btn => {
+    btn.classList.toggle('active', enabled.includes(btn.dataset.pu));
   });
 }
 
@@ -2431,6 +2692,8 @@ function renderLobby(state) {
 // ─── Game State Handler ───────────────────────────────────────────────────────
 function handleRoomState(state) {
   roomState = state;
+  updateDrawerUI(state);
+  applyPausedState(state);
 
   // Keep the card editor list in sync whenever customCards change
   if (document.getElementById('screen-card-editor')?.classList.contains('active')) {
@@ -2438,7 +2701,7 @@ function handleRoomState(state) {
   }
 
   if (state.phase === 'lobby') {
-    myPrevClearedLevels = null; // reset so level-up fires fresh next game
+    myPrevAccessibleLevels = null; // reset so level-up fires fresh next game
     myLevelChosen = false;      // reset so first turn of new game shows level picker
     renderLobby(state);
     return;
@@ -2462,7 +2725,7 @@ function handleRoomState(state) {
     const isDisplayHost = state.displayHostId === myId;
     const isActive      = turn.performerId === myId;
     const me = state.players[myId];
-    if (me) { updateHud(me); checkLevelUp(me); }
+    if (me) { updateHud(me); checkLevelUp(me, state); }
 
     // Display host always sees the display screen during game
     if (isDisplayHost) {
@@ -2574,9 +2837,9 @@ function buildSpinScreen(state) {
     bottle.style.transition = 'none';
     bottle.style.transform = `translate(-50%, -50%) rotate(0deg)`;
     bottle.offsetHeight; // force reflow
-    bottle.style.transition = `transform 0.7s cubic-bezier(0.2, 0.8, 0.4, 1)`;
+    bottle.style.transition = `transform 2.5s cubic-bezier(0.15, 0.85, 0.35, 1)`;
     bottle.style.transform  = `translate(-50%, -50%) rotate(${spins * 360}deg)`;
-    setTimeout(() => { spinAnimRunning = false; }, 800);
+    setTimeout(() => { spinAnimRunning = false; }, 2700);
   }
 }
 
@@ -2724,7 +2987,7 @@ function canAccessLevelClient(player, level, freeMode, minLvl) {
   if (freeMode) return true;
   if (level <= 1) return true;
   const prev = level - 1;
-  const xpThreshold = level * 6;
+  const xpThreshold = 3 * prev * level; // cumulative: sum(i=1..N-1) of i*2*3 = 3*(N-1)*N
   return player.xp >= xpThreshold && (player.clearedLevels || []).includes(prev);
 }
 
@@ -3604,21 +3867,25 @@ const LEVELUP_TEXTS = {
   10: { msg: "FULL EXTREME MODE. You actually went there. 💀🔞"        },
 };
 
-let myPrevClearedLevels = null;
+let myPrevAccessibleLevels = null;
 let levelupTimer = null;
 
-function checkLevelUp(me) {
-  if (!me) return;
-  const cleared = me.clearedLevels || [];
-  if (myPrevClearedLevels === null) {
-    myPrevClearedLevels = [...cleared];
+function checkLevelUp(me, state) {
+  if (!me || !state) return;
+  const freeMode = state.levelMode === 'free';
+  const minLvl   = state.minLevel ?? 1;
+  const accessible = [];
+  for (let lvl = 1; lvl <= 10; lvl++) {
+    if (canAccessLevelClient(me, lvl, freeMode, minLvl)) accessible.push(lvl);
+  }
+  if (myPrevAccessibleLevels === null) {
+    myPrevAccessibleLevels = accessible;
     return;
   }
-  const newLevels = cleared.filter(l => !myPrevClearedLevels.includes(l));
+  const newLevels = accessible.filter(l => !myPrevAccessibleLevels.includes(l));
   if (newLevels.length > 0) {
-    const highest = Math.max(...newLevels);
-    showLevelUpAnimation(highest + 1); // the level that just became accessible
-    myPrevClearedLevels = [...cleared];
+    showLevelUpAnimation(Math.max(...newLevels));
+    myPrevAccessibleLevels = accessible;
   }
 }
 
@@ -3873,6 +4140,26 @@ function toast(msg, type = 'info') {
   el.classList.add('show');
   clearTimeout(el._t);
   el._t = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+// ─── Update check (host only) ─────────────────────────────────────────────────
+let _updateChecked = false;
+async function checkForUpdate() {
+  if (_updateChecked) return;
+  _updateChecked = true;
+  try {
+    const res = await fetch('/api/update-check');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.updateAvailable) return;
+    const banner = document.getElementById('update-banner');
+    document.getElementById('update-banner-text').textContent =
+      `Update available: ${data.name || data.latest} (you have ${data.current}) — download the latest release for new features & fixes.`;
+    document.getElementById('update-banner-link').href = data.url || '#';
+    banner.style.display = 'flex';
+    // Push content down so banner doesn't overlap
+    document.body.style.paddingTop = banner.offsetHeight + 'px';
+  } catch { /* ignore network errors */ }
 }
 
 // ─── Background / Continue ────────────────────────────────────────────────────

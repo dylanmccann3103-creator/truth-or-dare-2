@@ -143,13 +143,13 @@ explicit→8–9 · extreme→10 (met waarschuwing)`.
 
 **XP per voltooide card:** `card.level × card.difficulty` (difficulty 1–3, zie §7.6).
 
-**Unlock-drempel voor level N:** `N × 6`.
-Dit getal = `level × median-difficulty(2) × minimaal-aantal-dares(3)`. Bij gemiddelde moeilijkheid
-haal je het level dus precies in 3 dares; krijg je drie 1-pointers, dan heb je pech en moet je een
-4e dare doen. Voorbeelden: level 1 → 6 XP, level 2 → 12, level 3 → 18, … (`N×6`).
+**Unlock-drempel voor level N:** `3 × (N-1) × N` (**cumulatief**, playtest-fix uit PR #9).
+Dit is de som van elk vorig level × median-difficulty(2) × minimaal-aantal-dares(3): je moet de
+hele ladder tot N verdiend hebben, niet alleen de laatste sport. Voorbeelden: level 2 → 6 XP,
+3 → 18, 4 → 36, 5 → 60, 6 → 90, 7 → 126, 8 → 168, 9 → 216, 10 → 270.
 
-- `levelUnlock` flag: `'xp' | 'cleared' | 'both'` — **`'both'`** (XP-drempel `N×6` **én** ≥3 dares
-  op het vorige level cleared). ✅ bevestigd.
+- `levelUnlock` flag: `'xp' | 'cleared' | 'both'` — **`'both'`** (cumulatieve XP-drempel **én** ≥3
+  dares op het vorige level cleared). ✅ bevestigd.
 - Duel-winst: `+10` XP flat (voorlopig).
 
 **Coins** (performer wordt beloond — "pineut zijn loont"):
@@ -334,7 +334,7 @@ Nog open:
 3. **Finale limit-tags lijst** — §7.4 English v1-lijst is werkend; review samen met content ná build.
 
 **Reeds beslist** (niet meer vragen): `levelUnlock = 'both'` · dare-content meertalig en
-data-gedreven (`text:{<taalcode>:tekst}`, ≥1 taal per card; talen gedetecteerd uit de card-pool) · economy `gemiddeld ×2 / overvloedig ×4` · XP = `level×difficulty`, unlock = `N×6`
+data-gedreven (`text:{<taalcode>:tekst}`, ≥1 taal per card; talen gedetecteerd uit de card-pool) · economy `gemiddeld ×2 / overvloedig ×4` · XP = `level×difficulty`, unlock = `3×(N-1)×N` cumulatief
 (§7.2) · coins = `max(3, level×difficulty×economy)` · difficulty 1–3 · `genderRequired` = array|null ·
 `selectCard` filtert op `type` · `usedCardIds` per speler + recycle-met-note · preferences = zachte
 weging · `host`-veld niet hernoemen · level 10 = "Extreme" met waarschuwing · level 7 = `intimate`
