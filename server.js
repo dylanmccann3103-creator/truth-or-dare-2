@@ -46,7 +46,7 @@ if (!BASE_URL) {
 const EMOJIS = ['🦊','🐱','🐶','🦁','🐯','🦋','🐝','🦄','🐸','🐙','🦀','🌙','⭐','🍓','🌹'];
 
 // ─── Room Store ───────────────────────────────────────────────────────────────
-const { checkRoomCreate } = require('./lib/roomLimits');
+const { checkRoomCreate, pauseExempt } = require('./lib/roomLimits');
 const rooms = {};
 const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 50;
 const roomCreates = {}; // ip -> timestamps of recent create-room calls
@@ -1120,6 +1120,7 @@ io.on('connection', (socket) => {
     if (!room) return cb && cb({ ok: false });
     if (room.host !== socket.id && room.displayHostId !== socket.id) return cb && cb({ ok: false, error: 'Host only' });
     room.paused = true;
+    room.pausedAt = Date.now();
     cb && cb({ ok: true });
     io.to(code).emit('room-state', roomPublicState(room));
   });
@@ -1818,7 +1819,7 @@ const INACTIVITY_CLOSE_MS =  5 * 60 * 1000; // 5 min after warning → close roo
 if (process.env.RAILWAY_ENVIRONMENT) setInterval(() => {
   const now = Date.now();
   for (const [code, room] of Object.entries(rooms)) {
-    if (room.paused) continue; // paused rooms are exempt
+    if (pauseExempt(room)) continue; // pause only protects a room for 2h on the hosted server
 
     // Already past the shutdown deadline → close room
     if (room.inactivityShutdownAt && now >= room.inactivityShutdownAt) {
