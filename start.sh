@@ -12,6 +12,8 @@ elif [ "$ARCH" = "x86_64" ] && [ -f "./node-x64" ]; then
 else
   NODE="node"
 fi
+# macOS blocks downloaded binaries (Gatekeeper quarantine); clear the flag
+[ "$(uname)" = "Darwin" ] && xattr -dr com.apple.quarantine . 2>/dev/null || true
 
 if [ ! -d "node_modules" ]; then
   echo ""
@@ -24,4 +26,5 @@ fi
 echo ""
 echo " Starting Truth or Dare 2.0..."
 echo ""
+"$NODE" update.js
 "$NODE" server.js

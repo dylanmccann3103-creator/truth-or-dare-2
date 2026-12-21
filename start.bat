@@ -9,9 +9,8 @@ if not exist "node_modules\" (
   npm install
   echo.
 )
-if exist "%~dp0node.exe" (
-  "%~dp0node.exe" server.js
-) else (
-  node server.js
-)
+set "NODE=node"
+if exist "%~dp0node.exe" set "NODE=%~dp0node.exe"
+"%NODE%" update.js
+"%NODE%" server.js
 pause
