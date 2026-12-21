@@ -5,7 +5,13 @@ LAN multiplayer — everyone plays from their phone, no app needed.
 
 ---
 
-## Download & run
+## Play instantly (no install)
+
+**https://play.truthordare2.app** — open it on your phone, tap *Host a Game*, everyone else scans the QR code. That's it.
+
+---
+
+## Download & run (offline / on your own Wi-Fi)
 
 ### Option A — Download the release zip (recommended)
 
