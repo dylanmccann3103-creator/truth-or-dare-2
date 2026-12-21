@@ -46,6 +46,7 @@ if (!BASE_URL) {
 const EMOJIS = ['🦊','🐱','🐶','🦁','🐯','🦋','🐝','🦄','🐸','🐙','🦀','🌙','⭐','🍓','🌹'];
 
 // ─── Room Store ───────────────────────────────────────────────────────────────
+const { checkRoomCreate } = require('./lib/roomLimits');
 const rooms = {};
 const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 50;
 const roomCreates = {}; // ip -> timestamps of recent create-room calls
@@ -478,11 +479,9 @@ io.on('connection', (socket) => {
   socket.on('create-room', ({ hostMode = 'display' } = {}, cb) => {
     // Abuse guard for the public host: global room cap + max 5 new rooms/min per IP.
     // shortcut: in-memory per-process counters, fine for one Railway replica.
-    if (Object.keys(rooms).length >= MAX_ROOMS) return cb({ ok: false, error: 'Server is full, try again later' });
     const ip = (socket.handshake.headers['x-forwarded-for'] || socket.handshake.address || '').split(',')[0].trim();
-    const hits = (roomCreates[ip] = (roomCreates[ip] || []).filter(t => Date.now() - t < 60000));
-    if (hits.length >= 5) return cb({ ok: false, error: 'Too many rooms, wait a minute' });
-    hits.push(Date.now());
+    const limitErr = checkRoomCreate({ roomCount: Object.keys(rooms).length, maxRooms: MAX_ROOMS, creates: roomCreates, ip });
+    if (limitErr) return cb({ ok: false, error: limitErr });
     const room = createRoom(socket.id, hostMode);
     socket.join(room.code);
     socket.data.roomCode = room.code;
