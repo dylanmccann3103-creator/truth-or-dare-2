@@ -17,7 +17,7 @@ LAN multiplayer — everyone plays from their phone, no app needed.
 5. Open the **network URL** on everyone's phone (same Wi-Fi)
 
 > No installation needed: Node.js and all dependencies are inside the zip.
-> **Mac:** double-click `start.command` (or run `./start.sh`).
+> **Mac:** the first time, right-click `start.command` → **Open** → Open (Gatekeeper blocks a plain double-click on downloaded files). Or run `./start.sh` in Terminal.
 >
 > **First run notes**
 > - Windows asks to allow the network (firewall): click **Allow** on *Private networks*, otherwise phones can't connect.
