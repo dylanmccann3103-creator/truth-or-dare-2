@@ -28,3 +28,11 @@ test('idle IPs are pruned', () => {
   checkRoomCreate({ ...base, ip: '3.3.3.3', creates, now: 100000 });
   assert.deepStrictEqual(Object.keys(creates), ['3.3.3.3']);
 });
+
+const { pauseExempt } = require('../lib/roomLimits');
+test('pause protects a room for 2h, then the watchdog applies again', () => {
+  const room = { paused: true, pausedAt: 0 };
+  assert.strictEqual(pauseExempt(room, 60 * 60 * 1000), true);
+  assert.strictEqual(pauseExempt(room, 2 * 60 * 60 * 1000 + 1), false);
+  assert.strictEqual(pauseExempt({ paused: false }, 0), false);
+});
