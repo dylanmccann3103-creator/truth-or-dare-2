@@ -36,10 +36,15 @@ jobs:
 
       - name: Build release zip
         run: |
+          # package.json version must equal the tag, or the updater loops forever
+          V="${{ github.event_name == 'workflow_dispatch' && github.event.inputs.version || github.ref_name }}"
+          npm version "${V#v}" --no-git-tag-version --allow-same-version
           mkdir -p /tmp/pkg/truth-or-dare-2
           cp -r server.js package.json package-lock.json \
-                start.bat start.sh README.md data lib public node_modules \
+                start.bat start.sh update.js README.md data lib public node_modules \
                 /tmp/pkg/truth-or-dare-2/
+          cp start.sh /tmp/pkg/truth-or-dare-2/start.command
+          chmod +x /tmp/pkg/truth-or-dare-2/start.sh /tmp/pkg/truth-or-dare-2/start.command
 
       - name: Bundle portable Node.js binaries
         run: |

@@ -1,17 +1,14 @@
 @echo off
+cd /d "%~dp0"
 echo.
 echo  Starting Truth or Dare 2.0...
 echo.
-cd /d "%~dp0"
-if not exist "node_modules\" (
-  echo  Installing dependencies... (first run only)
-  echo.
-  npm install
-  echo.
-)
-if exist "%~dp0node.exe" (
-  "%~dp0node.exe" server.js
-) else (
-  node server.js
-)
+set "NODE=node"
+if exist "%~dp0node.exe" set "NODE=%~dp0node.exe"
+if not exist "%~dp0node_modules\express" echo  Dependencies missing - installing, first run only...
+if not exist "%~dp0node_modules\express" npm install
+"%NODE%" update.js
+"%NODE%" server.js
+echo.
+echo  The server stopped. Read the message above, then close this window.
 pause

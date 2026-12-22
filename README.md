@@ -22,8 +22,15 @@ LAN multiplayer — everyone plays from their phone, no app needed.
 4. The terminal shows your local URL + network URL + QR code
 5. Open the **network URL** on everyone's phone (same Wi-Fi)
 
-> Node.js is required. Get it free at [nodejs.org](https://nodejs.org) (v18+).  
-> The zip already contains all dependencies — no `npm install` needed.
+> No installation needed: Node.js and all dependencies are inside the zip.
+> **Mac:** the first time, right-click `start.command` → **Open** → Open (Gatekeeper blocks a plain double-click on downloaded files). Or run `./start.sh` in Terminal.
+>
+> **First run notes**
+> - Windows asks to allow the network (firewall): click **Allow** on *Private networks*, otherwise phones can't connect.
+> - Windows SmartScreen: *More info → Run anyway*.
+> - Phones must be on the same Wi-Fi as the host PC (guest Wi-Fi often blocks this).
+>
+> **Updates:** every start checks GitHub for a newer release and installs it automatically (your `data/` folder is kept). Set `SKIP_UPDATE=1` to disable.
 
 ### Option B — Clone the repo
 
